@@ -36,6 +36,7 @@ nonisolated final class AudioFileWriter {
 
     private let file: AVAudioFile
     private(set) var duration: TimeInterval = 0
+    var format: AVAudioFormat { file.processingFormat }
 
     init(url: URL) throws {
         // AVAudioFile écraserait sans prévenir un cours déjà enregistré.
@@ -71,11 +72,12 @@ nonisolated struct SilenceDetector {
 }
 
 /// Session de capture et fichier du cours.
-// @unchecked Sendable : session et `device` ne changent que sur `control`, avant que `start` rende la main ; `writer` ne vit que sur `samples` ; `lock` protège le reste.
+// @unchecked Sendable : session et `device` ne changent que sur `control`, avant que `start` rende la main ; `writer` et `converter` ne vivent que sur `samples` ; `lock` protège le reste.
 nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct State: Sendable {
         var duration: TimeInterval = 0
         var failed = false
+        var decibels = -Float.infinity
     }
 
     let session = AVCaptureSession()
@@ -84,9 +86,18 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     private let control = DispatchQueue(label: "StudyResume.control")
     private(set) var device: AVCaptureDevice?
     private var writer: AudioFileWriter?
+    private var converter: AVAudioConverter?
     private let lock = Mutex(State())
 
     var state: State { lock.withLock { $0 } }
+
+    /// Niveau le plus fort écrit depuis l'appel précédent, −∞ si rien n'a été écrit.
+    func takeDecibels() -> Float {
+        lock.withLock { s in
+            defer { s.decibels = -.infinity }
+            return s.decibels
+        }
+    }
 
     func open(_ url: URL) throws {
         try samples.sync { writer = try AudioFileWriter(url: url) }
@@ -105,10 +116,7 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
             control.async {
                 self.session.stopRunning()
                 // File série : passe après le dernier échantillon reçu.
-                self.samples.sync {
-                    self.writer?.close()
-                    self.writer = nil
-                }
+                self.samples.sync { self.finish(failed: false) }
                 c.resume()
             }
         }
@@ -117,13 +125,62 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     func write(_ sample: CMSampleBuffer) {
         guard let writer, sample.numSamples > 0 else { return }
         do {
-            try writer.append(Self.buffer(sample))
-            lock.withLock { $0.duration = writer.duration }
+            let input = try Self.buffer(sample)
+            if converter?.inputFormat != input.format {
+                try drain(into: writer)
+                converter = AVAudioConverter(from: input.format, to: writer.format)
+            }
+            try convert(input, into: writer)
         } catch {
             // Une seule erreur arrête l'écriture ; ce qui est sur le disque reste lisible.
-            writer.close()
-            self.writer = nil
-            lock.withLock { $0.failed = true }
+            finish(failed: true)
+        }
+    }
+
+    /// Vide le convertisseur puis ferme le fichier. Sur `samples` uniquement.
+    private func finish(failed: Bool) {
+        guard let writer else { return }
+        let drained = (try? drain(into: writer)) != nil
+        writer.close()
+        self.writer = nil
+        if failed || !drained { lock.withLock { $0.failed = true } }
+    }
+
+    /// Le rééchantillonneur garde quelques images jusqu'à la fin du flux.
+    private func drain(into writer: AudioFileWriter) throws {
+        defer { converter = nil }
+        if converter != nil { try convert(nil, into: writer) }
+    }
+
+    /// `input == nil` signale la fin du flux.
+    private func convert(_ input: AVAudioPCMBuffer?, into writer: AudioFileWriter) throws {
+        guard let converter else { throw RecorderError.cannotWrite }
+        var pending = input
+        let expected = input.map { Double($0.frameLength) * writer.format.sampleRate / $0.format.sampleRate } ?? 0
+        while true {
+            guard let output = AVAudioPCMBuffer(pcmFormat: writer.format, frameCapacity: AVAudioFrameCount(expected) + 1_024) else {
+                throw RecorderError.cannotWrite
+            }
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, inputStatus in
+                if let buffer = pending {
+                    pending = nil
+                    inputStatus.pointee = .haveData
+                    return buffer
+                }
+                inputStatus.pointee = input == nil ? .endOfStream : .noDataNow
+                return nil
+            }
+            if status == .error { throw error ?? RecorderError.cannotWrite }
+            if output.frameLength > 0 {
+                try writer.append(output)
+                let decibels = Recorder.decibels(output)
+                lock.withLock {
+                    $0.duration = writer.duration
+                    $0.decibels = max($0.decibels, decibels)
+                }
+            }
+            if status != .haveData { return }
         }
     }
 
@@ -148,22 +205,18 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         try open(url)
         session.startRunning()
         guard session.isRunning else {
-            samples.sync {
-                writer?.close()
-                writer = nil
-            }
+            samples.sync { finish(failed: false) }
             if state.duration == 0 { try? FileManager.default.removeItem(at: url) }
             throw RecorderError.microphoneMissing
         }
     }
 
-    /// Copie l'échantillon dans un tampon au format du fichier, ou échoue si la capture ne l'a pas respecté.
+    /// Copie l'échantillon dans un tampon à son propre format ; la conversion vient ensuite.
     private static func buffer(_ sample: CMSampleBuffer) throws -> AVAudioPCMBuffer {
         guard let description = sample.formatDescription,
               let format = AVAudioFormat(formatDescription: description),
-              format.commonFormat == .pcmFormatInt16, format.sampleRate == 16_000, format.channelCount == 1,
-              let target = AVAudioFormat(settings: AudioFileWriter.settings),
-              let buffer = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(sample.numSamples))
+              format.streamDescription.pointee.mFormatID == kAudioFormatLinearPCM,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sample.numSamples))
         else { throw RecorderError.cannotWrite }
         buffer.frameLength = buffer.frameCapacity
         try sample.copyPCMData(fromRange: 0..<sample.numSamples, into: buffer.mutableAudioBufferList)
@@ -195,6 +248,17 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
 
     nonisolated static func level(decibels: Float) -> Float {
         min(max((decibels + 60) / 60, 0), 1)
+    }
+
+    /// Niveau RMS en dBFS d'un tampon Int16, −∞ pour un silence parfait.
+    nonisolated static func decibels(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let samples = buffer.int16ChannelData?[0], buffer.frameLength > 0 else { return -.infinity }
+        var sum = 0.0
+        for i in 0..<Int(buffer.frameLength) {
+            let v = Double(samples[i]) / 32_768
+            sum += v * v
+        }
+        return Float(10 * log10(sum / Double(buffer.frameLength)))
     }
 
     func start(to url: URL, microphoneID: String?) async throws {
@@ -272,11 +336,10 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         let state = capture.state
         if state.failed { return interrupt("Écriture impossible, le disque est peut-être plein.") }
         if !device.isConnected || !capture.session.isRunning { return interrupt(stoppedReason) }
-        let decibels = capture.output.connection(with: .audio)?.audioChannels.map(\.averagePowerLevel).max() ?? -.infinity
+        // Mesuré sur ce qui est écrit : rien d'écrit depuis la dernière lecture compte comme du silence.
+        let decibels = capture.takeDecibels()
         level = Self.level(decibels: decibels)
-        // Rien d'écrit depuis la dernière lecture compte comme du silence.
-        isSilent = silence.update(decibels: state.duration > elapsed ? decibels : -.infinity,
-                                  at: ProcessInfo.processInfo.systemUptime)
+        isSilent = silence.update(decibels: decibels, at: ProcessInfo.processInfo.systemUptime)
         elapsed = state.duration
     }
 
@@ -285,9 +348,10 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     }
 
     private func interrupt(_ reason: String) {
-        guard phase == .recording else { return }
+        guard phase == .recording, let capture else { return }
         phase = .stopping   // une seule interruption
         Task {
+            guard self.capture === capture else { return }   // déjà arrêté, peut-être relancé depuis
             await stop()
             onInterruption?(reason)
         }
