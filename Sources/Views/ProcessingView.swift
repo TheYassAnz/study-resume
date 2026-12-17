@@ -1,0 +1,48 @@
+import SwiftUI
+
+struct ProcessingView: View {
+    let model: AppModel
+    let settings: ServiceSettings
+    @State private var service = ServiceID.apple
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if case .failed(let message) = model.phase {
+                let readiness = ServiceReadiness(service, settings[service])
+                Label(message, systemImage: "exclamationmark.triangle")
+                Picker("Résumé", selection: $service) {
+                    ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Text(readiness.message)
+                    .foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
+                HStack {
+                    Button("Réessayer") { Task { await model.retry(with: service) } }
+                        .disabled(!readiness.canStart)
+                    if model.hasSavedNote {
+                        Button("Revenir à la note") { model.backToNote() }
+                    }
+                    // Sans issue, un cours sans parole bloquerait l'app ; il reste à reprendre depuis l'accueil.
+                    Button("Nouveau cours") { model.newSession() }
+                }
+            } else {
+                step("Enregistrement", done: true, current: false)
+                step("Transcription", done: model.phase != .transcribing, current: model.phase == .transcribing)
+                step("Résumé", done: false, current: model.phase != .transcribing)
+                if case .summarizing(let part, let total) = model.phase {
+                    ProgressView(value: Double(part - 1), total: Double(total))
+                    Text("partie \(part) sur \(total)").monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: 420)
+        .onAppear { service = model.serviceID }
+    }
+
+    private func step(_ title: String, done: Bool, current: Bool) -> some View {
+        Label(title, systemImage: done ? "checkmark.circle.fill" : current ? "circle.dotted" : "circle")
+            .foregroundStyle(current ? .primary : .secondary)
+    }
+}

@@ -1,0 +1,48 @@
+import SwiftUI
+
+struct RecordingView: View {
+    @Bindable var model: AppModel
+    let recorder: Recorder
+
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack {
+                TextField("Titre", text: $model.title).font(.title2)
+                TextField("Matière", text: $model.subject).foregroundStyle(.secondary)
+            }
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.center)
+
+            Text(Self.clock(recorder.elapsed))
+                .font(.system(size: 40, weight: .light).monospacedDigit())
+                .accessibilityLabel("Durée")
+                .accessibilityValue(Self.clock(recorder.elapsed))
+
+            HStack(spacing: 3) {
+                ForEach(0..<30, id: \.self) { i in
+                    Capsule()
+                        .fill(Float(i) < recorder.level * 30 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                        .frame(width: 6, height: 28)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Niveau sonore")
+            .accessibilityValue("\(Int(recorder.level * 100)) %")
+
+            if recorder.isSilent {
+                Label("Aucun son capté. Vérifie le micro.", systemImage: "mic.slash")
+                    .foregroundStyle(.orange)
+            }
+
+            Button("Arrêter et résumer") { Task { await model.stop() } }
+                .controlSize(.large)
+        }
+        .padding(32)
+    }
+
+    /// Durée en heures, minutes et secondes : « 01:12:45 ».
+    nonisolated static func clock(_ seconds: TimeInterval) -> String {
+        let s = Int(max(seconds, 0))
+        return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+}

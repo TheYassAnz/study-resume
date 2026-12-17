@@ -92,3 +92,12 @@ private nonisolated final class SameHostOnly: NSObject, URLSessionTaskDelegate {
         return [scheme, url.host()?.lowercased(), String(url.port ?? (scheme == "https" ? 443 : 80))]
     }
 }
+
+extension OpenAICompatibleEngine {
+    /// Même délai que les requêtes : la valeur par défaut de 60 s couperait un modèle local lent.
+    nonisolated static let urlSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 600
+        return URLSession(configuration: config)
+    }()
+}

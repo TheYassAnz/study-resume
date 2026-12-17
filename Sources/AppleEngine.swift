@@ -3,18 +3,20 @@ import FoundationModels
 nonisolated struct AppleEngine: SummaryEngine {
     init() {}
 
-    func summarize(_ part: String) async throws -> String {
-        let model = SystemLanguageModel.default
-        if case .unavailable(let reason) = model.availability {
-            let text = switch reason {
-            case .appleIntelligenceNotEnabled: "Apple Intelligence est désactivée. Active-la dans les Réglages Système."
-            case .modelNotReady: "Le modèle d'Apple est en cours de préparation. Réessaie dans quelques minutes."
-            case .deviceNotEligible: "Ce Mac n'est pas compatible avec Apple Intelligence."
-            @unknown default: "Le modèle d'Apple n'est pas disponible."
-            }
-            throw EngineError.unavailable(text)
+    /// Pourquoi le modèle d'Apple ne peut pas servir, ou nil s'il est prêt.
+    static var unavailability: String? {
+        guard case .unavailable(let reason) = SystemLanguageModel.default.availability else { return nil }
+        return switch reason {
+        case .appleIntelligenceNotEnabled: "Apple Intelligence est désactivée. Active-la dans les Réglages Système."
+        case .modelNotReady: "Le modèle d'Apple est en cours de préparation. Réessaie dans quelques minutes."
+        case .deviceNotEligible: "Ce Mac n'est pas compatible avec Apple Intelligence."
+        @unknown default: "Le modèle d'Apple n'est pas disponible."
         }
-        let session = LanguageModelSession(model: model, instructions: SummaryPrompt.instructions)
+    }
+
+    func summarize(_ part: String) async throws -> String {
+        if let text = Self.unavailability { throw EngineError.unavailable(text) }
+        let session = LanguageModelSession(model: .default, instructions: SummaryPrompt.instructions)
         do {
             return try await session.respond(to: SummaryPrompt.message(for: part), options: GenerationOptions(maximumResponseTokens: 2_500)).content
         } catch let error as LanguageModelError {

@@ -1,0 +1,61 @@
+import SwiftUI
+
+struct PrepareView: View {
+    @Bindable var model: AppModel
+    @Bindable var settings: ServiceSettings
+    @State private var microphones: [Microphone] = []
+    @State private var discarding: Session?
+
+    var body: some View {
+        let readiness = ServiceReadiness(settings.selected, settings[settings.selected])
+        Form {
+            Section {
+                TextField("Matière", text: $model.subject)
+                TextField("Titre", text: $model.title)
+                Picker("Micro", selection: $model.microphoneID) {
+                    Text("Micro par défaut").tag(String?.none)
+                    ForEach(microphones) { Text($0.name).tag(String?.some($0.id)) }
+                }
+                Picker("Résumé", selection: $settings.selected) {
+                    ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Text(readiness.message)
+                    .foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
+            }
+            Section {
+                Button("Démarrer l'enregistrement") { Task { await model.start() } }
+                    .disabled(!readiness.canStart)
+            }
+            if !model.recoverable.isEmpty {
+                Section("Cours à reprendre") {
+                    ForEach(model.recoverable) { s in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(s.title.isEmpty ? "Sans titre" : s.title)
+                                Text([s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Reprendre") { Task { await model.resume(s) } }
+                            Button("Supprimer…") { discarding = s }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .toolbar {
+            SettingsLink { Label("Réglages", systemImage: "gearshape") }
+                .accessibilityLabel("Réglages")
+        }
+        .confirmationDialog("Supprimer ce cours ?", isPresented: Binding { discarding != nil } set: { if !$0 { discarding = nil } },
+                            presenting: discarding) { s in
+            Button("Supprimer", role: .destructive) { model.discard(s) }
+        } message: { _ in
+            Text("L'audio, la transcription et la note de ce cours seront effacés.")
+        }
+        .onAppear { microphones = Recorder.microphones() }
+        .onChange(of: settings.selected, initial: true) { model.serviceID = settings.selected }
+    }
+}

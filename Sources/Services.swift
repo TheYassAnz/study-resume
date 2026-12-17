@@ -128,3 +128,44 @@ nonisolated struct Keychain: Sendable {
         .unavailable("Trousseau inaccessible (\(status)).")
     }
 }
+
+/// Ce que l'écran Préparer dit du service choisi, et si l'enregistrement peut démarrer.
+nonisolated enum ServiceReadiness: Equatable {
+    case staysOnMac, sendsTo(String), incomplete(String)
+
+    init(_ id: ServiceID, _ config: ServiceConfig) {
+        guard id != .apple else { self = .staysOnMac; return }
+        guard let url = try? ServiceAddress.validate(config.baseURL) else {
+            self = .incomplete("Ce service n'a pas d'adresse valide. Corrige-la dans les réglages.")
+            return
+        }
+        guard !config.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            self = .incomplete("Aucun modèle choisi pour ce service. Choisis-en un dans les réglages.")
+            return
+        }
+        self = ServiceAddress.remoteHost(url.absoluteString).map(Self.sendsTo) ?? .staysOnMac
+    }
+
+    var canStart: Bool {
+        if case .incomplete = self { false } else { true }
+    }
+
+    var message: String {
+        switch self {
+        case .staysOnMac: "Rien n'est envoyé sur Internet."
+        case .sendsTo(let host): "Le texte du cours sera envoyé à \(host)."
+        case .incomplete(let text): text
+        }
+    }
+}
+
+extension ServiceSettings {
+    func engine(for id: ServiceID, keychain: Keychain = Keychain()) throws -> any SummaryEngine {
+        guard id != .apple else { return AppleEngine() }
+        let config = self[id]
+        let url = try ServiceAddress.validate(config.baseURL)
+        let model = config.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty else { throw EngineError.modelMissing }
+        return OpenAICompatibleEngine(baseURL: url, model: model, key: keychain.key(for: id), session: OpenAICompatibleEngine.urlSession)
+    }
+}

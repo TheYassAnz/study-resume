@@ -61,6 +61,38 @@ import Foundation
         #expect(k.key(for: .openAI) == "b")
     }
 
+    @Test func etatDuServiceAvantDeDemarrer() {
+        let incomplete = { (r: ServiceReadiness) in if case .incomplete = r { true } else { false } }
+        #expect(ServiceReadiness(.apple, ServiceConfig(baseURL: "", model: "")) == .staysOnMac)
+        #expect(ServiceReadiness(.ollama, ServiceConfig(baseURL: "http://localhost:11434/v1", model: "qwen")) == .staysOnMac)
+        let openAI = ServiceReadiness(.openAI, ServiceConfig(baseURL: "https://api.openai.com/v1", model: "gpt"))
+        #expect(openAI == .sendsTo("api.openai.com") && openAI.canStart)
+        #expect(openAI.message == "Le texte du cours sera envoyé à api.openai.com.")
+        #expect(ServiceReadiness(.other, ServiceConfig(baseURL: "http://192.168.1.20/v1", model: "m")) == .sendsTo("192.168.1.20"))
+        for bad in [ServiceConfig(baseURL: "", model: "m"), ServiceConfig(baseURL: "http://evil.com/v1", model: "m"),
+                    ServiceConfig(baseURL: "https://api.openai.com/v1", model: "  ")] {
+            let r = ServiceReadiness(.other, bad)
+            #expect(incomplete(r) && !r.canStart && r.message != ServiceReadiness.staysOnMac.message)
+        }
+    }
+
+    @Test func moteurSelonLeService() throws {
+        let name = UUID().uuidString
+        let d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
+        let s = ServiceSettings(defaults: d)
+        let k = Keychain(service: "local.studyresume.tests.\(UUID())")
+        defer { try? k.setKey(nil, for: .lmStudio) }
+        #expect(try s.engine(for: .apple, keychain: k) is AppleEngine)
+        #expect(throws: EngineError.invalidAddress) { try s.engine(for: .other, keychain: k) }
+        #expect(throws: EngineError.modelMissing) { try s.engine(for: .lmStudio, keychain: k) }
+        s[.lmStudio].model = " qwen "
+        try k.setKey("secret", for: .lmStudio)
+        let engine = try #require(try s.engine(for: .lmStudio, keychain: k) as? OpenAICompatibleEngine)
+        #expect(engine.baseURL.absoluteString == "http://localhost:1234/v1" && engine.model == "qwen" && engine.key == "secret")
+        #expect(engine.session.configuration.timeoutIntervalForRequest == 600)
+    }
+
     @Test func descriptionsEnFrancais() {
         #expect(EngineError.refused.errorDescription == "Le service a refusé de résumer cette partie.")
         #expect(EngineError.unavailable("x").errorDescription == "x")
