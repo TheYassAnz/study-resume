@@ -1,0 +1,45 @@
+name: StudyResume
+options:
+  deploymentTarget:
+    macOS: "27.0"
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Apple Development
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  StudyResume:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.studyresume
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Study Resume
+        NSMicrophoneUsageDescription: Pour enregistrer le cours. L'audio reste sur ce Mac.
+        NSLocalNetworkUsageDescription: Pour joindre un service d'IA sur ton réseau local.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+  StudyResumeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies: [{target: StudyResume}]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.studyresume.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  StudyResume:
+    build:
+      targets: {StudyResume: all}
+    test:
+      targets: [StudyResumeTests]
