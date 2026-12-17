@@ -79,10 +79,16 @@ nonisolated struct OpenAICompatibleEngine: SummaryEngine {
     }
 }
 
-/// La clé API ne doit jamais partir vers un autre hôte : on refuse ces redirections.
+/// La clé API et la transcription ne doivent jamais partir ailleurs : on ne suit qu'une redirection de même schéma, hôte et port.
 private nonisolated final class SameHostOnly: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
-        request.url?.host() == task.originalRequest?.url?.host() ? request : nil
+        guard let from = task.originalRequest?.url, let to = request.url, Self.origin(from) == Self.origin(to) else { return nil }
+        return request
+    }
+
+    private static func origin(_ url: URL) -> [String?] {
+        let scheme = url.scheme?.lowercased()
+        return [scheme, url.host()?.lowercased(), String(url.port ?? (scheme == "https" ? 443 : 80))]
     }
 }

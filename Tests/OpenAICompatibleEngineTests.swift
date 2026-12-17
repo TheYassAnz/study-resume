@@ -46,11 +46,11 @@ nonisolated final class StubProtocol: URLProtocol {
 @Suite(.serialized) struct OpenAICompatibleEngineTests {
     let base = URL(string: "http://localhost:1234/v1")!
 
-    func engine(key: String? = nil) -> OpenAICompatibleEngine {
+    func engine(key: String? = nil, base: URL? = nil) -> OpenAICompatibleEngine {
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
-        return OpenAICompatibleEngine(baseURL: base, model: "m", key: key, session: URLSession(configuration: c))
+        return OpenAICompatibleEngine(baseURL: base ?? self.base, model: "m", key: key, session: URLSession(configuration: c))
     }
     func respond(_ json: String, status: Int = 200) {
         StubProtocol.handler = { StubProtocol.reply(status, json, for: $0) }
@@ -136,6 +136,17 @@ nonisolated final class StubProtocol: URLProtocol {
         #expect(StubProtocol.requests.allSatisfy { $0.url?.host == "localhost" })
     }
 
+    @Test func redirectionMemeHoteAutreSchemaOuPortRefusee() async {
+        for (from, to) in [("https://localhost:1234/v1", "http://localhost:1234/x"), ("http://localhost:1234/v1", "http://localhost:9999/x")] {
+            let e = engine(key: "k", base: URL(string: from)!)
+            StubProtocol.handler = { req in
+                (HTTPURLResponse(url: req.url!, statusCode: 307, httpVersion: nil, headerFields: ["Location": to])!, Data())
+            }
+            await #expect(throws: EngineError.server(307)) { try await e.summarize("x") }
+            #expect(StubProtocol.requests.count == 1)
+        }
+    }
+
     @Test func messagesSansSecret() async {
         let key = "sk-secret-123"
         for status in [401, 403, 404, 429, 500, 200] {
@@ -147,7 +158,7 @@ nonisolated final class StubProtocol: URLProtocol {
         }
         let e = engine(key: key)
         StubProtocol.handler = { _ in throw URLError(.cannotConnectToHost) }
-        do { _ = try await e.summarize("x") } catch {
+        do { _ = try await e.summarize("x"); Issue.record("aurait dû échouer") } catch {
             let d = (error as? EngineError)?.errorDescription ?? ""
             #expect(!d.isEmpty && !d.contains(key))
         }

@@ -5,10 +5,11 @@ import Foundation
 @Suite struct ServicesTests {
     @Test func adresses() throws {
         #expect(try ServiceAddress.validate(" http://localhost:1234/v1/ ").absoluteString == "http://localhost:1234/v1")
-        for ok in ["http://127.0.0.1:1/v1", "http://192.168.1.20:1234/v1", "http://10.0.0.5/v1", "http://172.16.0.1/v1", "http://serveur.local/v1", "https://api.openai.com/v1"] {
+        for ok in ["http://127.0.0.1:1/v1", "http://192.168.1.20:1234/v1", "http://10.0.0.5/v1", "http://172.16.0.1/v1", "http://serveur.local/v1", "https://api.openai.com/v1", "http://[::1]:1234/v1"] {
             #expect(throws: Never.self) { try ServiceAddress.validate(ok) }
         }
-        for bad in ["", "localhost", "ftp://localhost", "http://api.openai.com/v1", "http://172.32.0.1/v1", "http://192.168.1.1.evil.com/v1"] {
+        for bad in ["", "localhost", "ftp://localhost", "http://api.openai.com/v1", "http://172.32.0.1/v1", "http://192.168.1.1.evil.com/v1",
+                    "http://localhost@evil.com/v1", "https://user:secret@api.openai.com/v1", "http://evil.com%2F.local/v1", "http://.local/v1", "http://+10.0.0.1/v1"] {
             #expect(throws: EngineError.invalidAddress) { try ServiceAddress.validate(bad) }
         }
     }
@@ -20,7 +21,9 @@ import Foundation
     }
 
     @Test func reglagesConserves() {
-        let d = UserDefaults(suiteName: UUID().uuidString)!
+        let name = UUID().uuidString
+        let d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
         let s = ServiceSettings(defaults: d)
         #expect(s.selected == .apple)
         #expect(s[.lmStudio].baseURL == "http://localhost:1234/v1")

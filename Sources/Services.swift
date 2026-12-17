@@ -35,6 +35,7 @@ nonisolated enum ServiceAddress {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
         guard let url = URL(string: s), let scheme = url.scheme?.lowercased(), let host = url.host(),
+              url.user() == nil, url.password() == nil,
               scheme == "https" || (scheme == "http" && isThisMacOrLAN(host))
         else { throw EngineError.invalidAddress }
         return url
@@ -48,10 +49,16 @@ nonisolated enum ServiceAddress {
 
     private static func isThisMacOrLAN(_ host: String) -> Bool {
         let h = host.lowercased()
-        if ["localhost", "127.0.0.1", "::1"].contains(h) || h.hasSuffix(".local") { return true }
-        let p = h.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
-        guard p.count == 4, !p.contains(nil), let a = p[0], let b = p[1] else { return false }
-        return a == 10 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168)
+        if ["localhost", "127.0.0.1", "::1"].contains(h) { return true }
+        if h.hasSuffix(".local") {
+            return h.count > ".local".count && h.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }
+                && !h.hasPrefix(".")
+        }
+        let groups = h.split(separator: ".", omittingEmptySubsequences: false)
+        guard groups.count == 4, groups.allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) else { return false }
+        let p = groups.compactMap { UInt8($0) }
+        guard p.count == 4 else { return false }
+        return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168)
     }
 }
 
@@ -97,13 +104,19 @@ nonisolated struct Keychain: Sendable {
     }
 
     func setKey(_ key: String?, for id: ServiceID) throws {
-        var status = SecItemDelete(query(id) as CFDictionary)
-        if status == errSecItemNotFound { status = errSecSuccess }
-        if let key, status == errSecSuccess {
-            var q = query(id)
-            q[kSecValueData] = Data(key.utf8)
-            q[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
-            status = SecItemAdd(q as CFDictionary, nil)
+        var status: OSStatus
+        if let key {
+            let data = Data(key.utf8)
+            status = SecItemUpdate(query(id) as CFDictionary, [kSecValueData: data] as CFDictionary)
+            if status == errSecItemNotFound {
+                var q = query(id)
+                q[kSecValueData] = data
+                q[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
+                status = SecItemAdd(q as CFDictionary, nil)
+            }
+        } else {
+            status = SecItemDelete(query(id) as CFDictionary)
+            if status == errSecItemNotFound { status = errSecSuccess }
         }
         guard status == errSecSuccess else { throw EngineError.unavailable("Trousseau inaccessible (\(status)).") }
     }
