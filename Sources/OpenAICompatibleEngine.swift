@@ -1,0 +1,88 @@
+import Foundation
+
+nonisolated struct OpenAICompatibleEngine: SummaryEngine {
+    let baseURL: URL
+    let model: String
+    let key: String?
+    let session: URLSession
+
+    init(baseURL: URL, model: String, key: String?, session: URLSession) {
+        self.baseURL = baseURL; self.model = model; self.key = key; self.session = session
+    }
+
+    func summarize(_ part: String) async throws -> String {
+        // Pas de limite de longueur : le nom du champ varie selon les services.
+        let body: [String: Any] = [
+            "model": model, "stream": false,
+            "messages": [["role": "system", "content": SummaryPrompt.instructions],
+                         ["role": "user", "content": SummaryPrompt.message(for: part)]],
+        ]
+        var req = request("chat/completions", method: "POST")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let data = try await send(req)
+
+        struct Reply: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { let content: String? }
+                let message: Message
+                let finish_reason: String?
+            }
+            let choices: [Choice]?
+        }
+        guard let choice = (try? JSONDecoder().decode(Reply.self, from: data))?.choices?.first else { throw EngineError.server(200) }
+        switch choice.finish_reason {
+        case "length": throw EngineError.truncated
+        case "content_filter": throw EngineError.refused
+        default: break
+        }
+        let text = (choice.message.content ?? "")
+            .replacing(/(?s)<think>.*?<\/think>/, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw EngineError.server(200) }
+        return text
+    }
+
+    func models() async throws -> [String] {
+        struct Reply: Decodable { struct M: Decodable { let id: String }; let data: [M] }
+        let data = try await send(request("models", method: "GET"))
+        guard let r = try? JSONDecoder().decode(Reply.self, from: data) else { throw EngineError.server(200) }
+        return r.data.map(\.id).sorted()
+    }
+
+    private func request(_ path: String, method: String) -> URLRequest {
+        var req = URLRequest(url: baseURL.appending(path: path), timeoutInterval: 600) // un modèle local peut être lent
+        req.httpMethod = method
+        if let key, !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        return req
+    }
+
+    private func send(_ req: URLRequest) async throws -> Data {
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req, delegate: SameHostOnly())
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let e as URLError where e.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw EngineError.unreachable(req.url?.host() ?? "")
+        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        switch code {
+        case 200..<300: return data
+        case 401, 403: throw EngineError.badKey
+        case 404: throw EngineError.modelMissing
+        case 429: throw EngineError.quota
+        default: throw EngineError.server(code)
+        }
+    }
+}
+
+/// La clé API ne doit jamais partir vers un autre hôte : on refuse ces redirections.
+private nonisolated final class SameHostOnly: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        request.url?.host() == task.originalRequest?.url?.host() ? request : nil
+    }
+}
