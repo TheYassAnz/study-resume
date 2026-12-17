@@ -22,11 +22,11 @@ import CoreMedia
         try echantillon(tampon(frames: frames, rate: rate, valeur: valeur))
     }
 
-    /// Ce que livre un micro USB courant : 48 kHz, stéréo, Float32 non entrelacé. Sinus de 440 Hz d'amplitude 0,5.
-    private func echantillonStereo(frames: AVAudioFrameCount) throws -> CMSampleBuffer {
+    /// Ce que livre un micro USB courant : 48 kHz, stéréo, Float32 non entrelacé. Sinus de 440 Hz d'amplitude 0,5 sur `canaux`.
+    private func echantillonStereo(frames: AVAudioFrameCount, canaux: [Int] = [0, 1]) throws -> CMSampleBuffer {
         let buffer = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!, frameCapacity: frames)!
         buffer.frameLength = frames
-        for c in 0..<2 {
+        for c in canaux {
             for i in 0..<Int(frames) { buffer.floatChannelData![c][i] = 0.5 * sin(Float(i) * 2 * .pi * 440 / 48_000) }
         }
         return try echantillon(buffer)
@@ -123,6 +123,22 @@ import CoreMedia
         #expect(file.fileFormat.sampleRate == 16_000 && file.fileFormat.channelCount == 1)
         #expect(file.length == 16_000)   // le rééchantillonneur est vidé à la fermeture
         #expect(capture.state.duration == Double(file.length) / 16_000)
+    }
+
+    /// Micro branché sur l'entrée 2 d'une interface audio.
+    @Test func unSignalSurLeSecondCanalEstEnregistre() async throws {
+        let url = temp()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let capture = Capture()
+        try capture.open(url)
+        let samples = try (0..<10).map { _ in try echantillonStereo(frames: 4_800, canaux: [1]) }
+        capture.samples.sync { samples.forEach(capture.write) }
+        #expect(capture.takeDecibels() > -20)
+        await capture.close()
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatInt16, interleaved: true)
+        let read = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: read)
+        #expect(file.length == 16_000 && Recorder.decibels(read) > -20)
     }
 
     @Test func uneErreurArreteLEcritureUneFoisEtGardeLeDebut() async throws {

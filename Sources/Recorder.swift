@@ -129,6 +129,7 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
             if converter?.inputFormat != input.format {
                 try drain(into: writer)
                 converter = AVAudioConverter(from: input.format, to: writer.format)
+                converter?.downmix = true   // sinon seul le canal 1 est gardé : un micro sur l'entrée 2 donnerait un fichier muet
             }
             try convert(input, into: writer)
         } catch {
