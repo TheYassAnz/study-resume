@@ -9,8 +9,10 @@ final class FakeRecorder: Recording {
     var isSilent = false
     var onInterruption: ((String) -> Void)?
     var startError: Error?
+    var onStart: (() -> Void)?
 
     func start(to url: URL, microphoneID: String?) async throws {
+        onStart?()
         if let startError { throw startError }
         try Data([1]).write(to: url)
     }
@@ -21,10 +23,12 @@ final class FakeRecorder: Recording {
 nonisolated final class FakeEngine: SummaryEngine {
     let received = Mutex<[String]>([])
     let failures = Mutex<[String: EngineError]>([:])
+    let pause = Mutex<Duration>(.zero)
 
     func summarize(_ part: String) async throws -> String {
         let word = String(part.prefix { $0 != " " })
         received.withLock { $0.append(word) }
+        try await Task.sleep(for: pause.withLock { $0 })
         if let error = failures.withLock({ $0[word] }) { throw error }
         return "## Résumé\nRésumé \(word).\n## Concepts clés\n- **\(word)** : défini\n## Questions ouvertes\n"
     }
@@ -33,7 +37,7 @@ nonisolated final class FakeEngine: SummaryEngine {
     func fail(_ word: String, _ error: EngineError?) { failures.withLock { $0[word] = error } }
 }
 
-@Suite struct AppModelTests {
+@Suite final class AppModelTests {
     /// Trois phrases de 5 400 caractères : trois parties.
     static let transcript = ["Alpha", "Bravo", "Charlie"]
         .map { String(repeating: "\($0) ", count: 900).trimmingCharacters(in: .whitespaces) + "." }
@@ -47,14 +51,18 @@ nonisolated final class FakeEngine: SummaryEngine {
         var transcriptions = 0
         var services: [ServiceID] = []
         var transcribeError: Error?
+        var transcribePause = Duration.zero
     }
     let calls = Calls()
+
+    deinit { try? FileManager.default.removeItem(at: store.root) }
 
     func makeModel() -> AppModel {
         let calls = calls, engine = engine
         return AppModel(store: store, recorder: recorder,
                         transcribe: { url in
                             calls.transcriptions += 1
+                            try await Task.sleep(for: calls.transcribePause)
                             #expect(FileManager.default.fileExists(atPath: url.path))
                             if let e = calls.transcribeError { throw e }
                             return Self.transcript
@@ -102,7 +110,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.phase == .failed("Limite ou crédit du service atteint."))
         let s = try #require(model.session)
         #expect(try store.pending().first?.parts.count == 1)
-        #expect(store.note(s) == nil)
+        #expect(store.note(s) == nil && !model.hasSavedNote)
 
         engine.fail("Bravo", nil)
         await model.retry(with: .ollama)
@@ -143,7 +151,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         await model.redo(with: .openAI)
         #expect(model.phase == .failed("Clé API refusée."))
         let s = try #require(model.session)
-        #expect(store.note(s) == old)
+        #expect(store.note(s) == old && model.hasSavedNote)
 
         model.backToNote()
         #expect(model.phase == .note && model.noteText == old)
@@ -270,5 +278,114 @@ nonisolated final class FakeEngine: SummaryEngine {
         guard case .failed(let message) = model.phase else { Issue.record("\(model.phase)"); return }
         #expect(message.hasPrefix("Impossible d'enregistrer"))
         #expect(exists(store.audioURL(s)))
+    }
+
+    @Test func supprimerApresExportGardeLeCoursOuvert() async throws {
+        let other = try store.create(subject: "", title: "Autre", serviceID: .apple)
+        let model = makeModel()
+        await recorded(model)
+        let s = try #require(model.session)
+        model.didExport()
+        model.discard(other)
+        #expect(exists(store.audioURL(other).deletingLastPathComponent()))
+        model.noteText += "\nAprès export"
+        #expect(model.notice == nil)
+        #expect(store.note(s)?.hasSuffix("Après export") == true)
+    }
+
+    @Test func titreChangePendantLeDemarrage() async throws {
+        let model = makeModel()
+        model.subject = "Archi"
+        model.title = "Avant"
+        recorder.onStart = { model.subject = "Réseaux"; model.title = "Après" }
+        await model.start()
+        #expect(model.session?.title == "Après" && model.session?.subject == "Réseaux")
+        #expect(try store.pending().first?.title == "Après")
+        await model.stop()
+        #expect(model.noteText.contains("# Après\n"))
+    }
+
+    @Test func titreChangeApresUnRefaireRate() async throws {
+        let model = makeModel()
+        await recorded(model)
+        engine.fail("Alpha", .badKey)
+        await model.redo(with: .openAI)
+        model.title = "Nouveau"
+        model.backToNote()
+        #expect(model.phase == .note && model.noteText.contains("# Nouveau\n"))
+        let s = try #require(model.session)
+        #expect(store.note(s) == model.noteText)
+    }
+
+    @Test func titreSeulNeCompteNiCommeCorrection() async throws {
+        let model = makeModel()
+        await recorded(model)
+        model.title = "Autre titre"
+        #expect(!model.noteEdited)
+        model.noteText += "\nMa correction"
+        #expect(model.noteEdited)
+    }
+
+    @Test func arretEnDoubleIgnore() async throws {
+        calls.transcribePause = .milliseconds(100)
+        let model = makeModel()
+        await model.start()
+        let first = Task { await model.stop() }
+        while model.phase == .recording { await Task.yield() }
+        await model.stop()
+        await model.retry(with: .ollama)
+        await model.redo(with: .ollama)
+        await first.value
+        #expect(model.phase == .note)
+        #expect(calls.transcriptions == 1 && engine.words == ["Alpha", "Bravo", "Charlie"])
+    }
+
+    @Test func reessayerOuRefaireEnDoubleIgnore() async throws {
+        engine.fail("Bravo", .quota)
+        let model = makeModel()
+        await recorded(model)
+        engine.fail("Bravo", nil)
+        engine.pause.withLock { $0 = .milliseconds(50) }
+
+        let retry = Task { await model.retry(with: .ollama) }
+        while case .failed = model.phase { await Task.yield() }
+        await model.retry(with: .nim)
+        await model.redo(with: .nim)
+        await retry.value
+        #expect(model.phase == .note && engine.words == ["Alpha", "Bravo", "Bravo", "Charlie"])
+
+        let redo = Task { await model.redo(with: .lmStudio) }
+        while model.phase == .note { await Task.yield() }
+        await model.redo(with: .nim)
+        await model.retry(with: .nim)
+        await redo.value
+        #expect(model.phase == .note && engine.words.count == 7)
+        #expect(calls.services == [.apple, .ollama, .lmStudio] && calls.transcriptions == 1)
+    }
+
+    @Test func repriseNeResumeQueLesPartiesManquantes() async throws {
+        engine.fail("Bravo", .quota)
+        await recorded(makeModel())
+        engine.fail("Bravo", nil)
+        let model = makeModel()
+        let s = try #require(model.recoverable.first)
+        #expect(s.parts.count == 1)
+        await model.resume(s)
+        #expect(model.phase == .note)
+        #expect(engine.words == ["Alpha", "Bravo", "Bravo", "Charlie"] && calls.transcriptions == 1)
+    }
+
+    @Test func refaireInterrompuPuisRepriseMontreLAncienneNote() async throws {
+        let first = makeModel()
+        await recorded(first)
+        let old = first.noteText
+        engine.fail("Bravo", .quota)
+        await first.redo(with: .ollama)   // tuée au milieu : parties incomplètes, ancienne note sur le disque
+        let model = makeModel()
+        let s = try #require(model.recoverable.first)
+        #expect(s.parts.count == 1)
+        await model.resume(s)
+        #expect(model.phase == .note && model.noteText == old)
+        #expect(engine.words.count == 5 && calls.transcriptions == 1)
     }
 }

@@ -14,6 +14,8 @@ import Foundation
     var serviceID = ServiceID.apple
     var microphoneID: String?
     var noteText = "" { didSet { noteChanged(from: oldValue) } }
+    /// Note que donnent les parties actuelles, sans les corrections à la main.
+    private var generatedNote = ""
 
     @ObservationIgnored private let store: SessionStore
     @ObservationIgnored private let recorder: any Recording
@@ -41,10 +43,10 @@ import Foundation
     var transcript: String { session.flatMap(store.transcript) ?? "" }
 
     /// Vrai si la note diffère de celle que donneraient les parties actuelles.
-    var noteEdited: Bool {
-        guard let s = session else { return false }
-        return noteText != Note.build(subject: s.subject, title: s.title, date: s.date, parts: s.parts, transcript: transcript)
-    }
+    var noteEdited: Bool { session != nil && noteText != generatedNote }
+
+    /// Une note du cours est sur le disque : « Revenir à la note » est possible après un échec.
+    var hasSavedNote: Bool { session.flatMap(store.note) != nil }
 
     func start() async {
         guard phase == .prepare, !starting else { return }
@@ -69,6 +71,7 @@ import Foundation
         }
         session = s
         phase = .recording
+        headerChanged()   // matière ou titre ont pu changer pendant la demande d'accès au micro
     }
 
     func stop() async {
@@ -99,6 +102,7 @@ import Foundation
         session = s
         recoverable.removeAll { $0.id == s.id }
         if let note = store.note(s) {
+            generatedNote = Self.build(s, transcript: store.transcript(s) ?? "")
             noteText = note
             phase = .note
         } else {
@@ -108,7 +112,8 @@ import Foundation
     }
 
     func discard(_ s: Session) {
-        guard s.id != session?.id else { return }
+        // `pending()` efface les cours exportés : hors de l'accueil, il effacerait le cours ouvert.
+        guard phase == .prepare, s.id != session?.id else { return }
         do { try store.delete(s) } catch { notice = "Impossible de supprimer ce cours." }
         refreshRecoverable()
     }
@@ -120,7 +125,13 @@ import Foundation
 
     /// Après un échec, revient à la note déjà sur le disque (par exemple après un « Refaire » raté).
     func backToNote() {
-        guard case .failed = phase, let s = session, let note = store.note(s) else { return }
+        guard case .failed = phase, let s = session, let saved = store.note(s) else { return }
+        // Matière ou titre ont pu changer depuis l'échec.
+        let note = Note.updatingHeader(of: saved, subject: subject, title: title)
+        if note != saved {
+            do { try store.saveNote(note, s) } catch { notice = Self.diskFailure }
+        }
+        generatedNote = Self.build(s, transcript: transcript)
         noteText = note
         phase = .note
     }
@@ -132,6 +143,7 @@ import Foundation
         }
         session = nil
         noteText = ""
+        generatedNote = ""
         notice = nil
         phase = .prepare
         title = ""
@@ -189,8 +201,9 @@ import Foundation
                 session = s
             }
             guard let s = session else { return }
-            let note = Note.build(subject: s.subject, title: s.title, date: s.date, parts: s.parts, transcript: text)
+            let note = Self.build(s, transcript: text)
             try Self.onDisk { try store.saveNote(note, s) }
+            generatedNote = note
             noteText = note
             phase = .note
         } catch {
@@ -207,6 +220,7 @@ import Foundation
         if phase == .note { s.exported = false }
         session = s
         do { try store.save(s) } catch { notice = Self.diskFailure }
+        generatedNote = Note.updatingHeader(of: generatedNote, subject: subject, title: title)
         if phase == .note { noteText = Note.updatingHeader(of: noteText, subject: subject, title: title) }
     }
 
@@ -226,6 +240,10 @@ import Foundation
 
     private func refreshRecoverable() {
         recoverable = (try? store.pending()) ?? []
+    }
+
+    private static func build(_ s: Session, transcript: String) -> String {
+        Note.build(subject: s.subject, title: s.title, date: s.date, parts: s.parts, transcript: transcript)
     }
 
     // MARK: - Erreurs
