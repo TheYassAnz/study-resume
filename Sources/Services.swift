@@ -103,21 +103,28 @@ nonisolated struct Keychain: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Recrée toujours l'entrée : un item préexistant garderait ses droits d'accès.
     func setKey(_ key: String?, for id: ServiceID) throws {
-        var status: OSStatus
-        if let key {
-            let data = Data(key.utf8)
-            status = SecItemUpdate(query(id) as CFDictionary, [kSecValueData: data] as CFDictionary)
-            if status == errSecItemNotFound {
-                var q = query(id)
-                q[kSecValueData] = data
-                q[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
-                status = SecItemAdd(q as CFDictionary, nil)
-            }
-        } else {
-            status = SecItemDelete(query(id) as CFDictionary)
-            if status == errSecItemNotFound { status = errSecSuccess }
+        let previous = self.key(for: id)
+        var status = SecItemDelete(query(id) as CFDictionary)
+        if status == errSecItemNotFound { status = errSecSuccess }
+        guard status == errSecSuccess else { throw Self.failure(status) }
+        guard let key else { return }
+        status = add(key, for: id)
+        guard status == errSecSuccess else {
+            if let previous { _ = add(previous, for: id) }
+            throw Self.failure(status)
         }
-        guard status == errSecSuccess else { throw EngineError.unavailable("Trousseau inaccessible (\(status)).") }
+    }
+
+    private func add(_ key: String, for id: ServiceID) -> OSStatus {
+        var q = query(id)
+        q[kSecValueData] = Data(key.utf8)
+        q[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
+        return SecItemAdd(q as CFDictionary, nil)
+    }
+
+    private static func failure(_ status: OSStatus) -> EngineError {
+        .unavailable("Trousseau inaccessible (\(status)).")
     }
 }

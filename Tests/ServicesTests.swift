@@ -1,3 +1,4 @@
+import Security
 import Testing
 import Foundation
 @testable import StudyResume
@@ -41,6 +42,23 @@ import Foundation
         #expect(k.key(for: .openAI) == "b" && k.key(for: .nim) == nil)
         try k.setKey(nil, for: .openAI)
         #expect(k.key(for: .openAI) == nil)
+    }
+
+    @Test func trousseauRecreeLEntree() throws {
+        let service = "local.studyresume.tests.\(UUID())"
+        let k = Keychain(service: service)
+        defer { for id in ServiceID.allCases { try? k.setKey(nil, for: id) } }
+        let base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: ServiceID.openAI.rawValue]
+        var pre = base
+        pre[kSecValueData] = Data("a".utf8); pre[kSecAttrComment] = "prépositionné"
+        #expect(SecItemAdd(pre as CFDictionary, nil) == errSecSuccess)
+        try k.setKey("b", for: .openAI)
+        var q = base
+        q[kSecReturnAttributes] = true
+        var out: AnyObject?
+        #expect(SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess)
+        #expect((out as? [String: Any])?[kSecAttrComment as String] == nil)
+        #expect(k.key(for: .openAI) == "b")
     }
 
     @Test func descriptionsEnFrancais() {
