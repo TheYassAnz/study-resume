@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,8 +19,11 @@ jobs:
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Lint
         run: xcrun swift-format lint --strict --recursive Sources Tests
@@ -36,6 +39,14 @@ jobs:
           xcodebuild test -project StudyResume.xcodeproj -scheme StudyResume
           -destination 'platform=macOS' -derivedDataPath build -quiet
           CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+      - name: Résultats des tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ github.sha }}
+          path: build/Logs/Test/*.xcresult
+          retention-days: 7
 
       - name: App
         if: github.event_name == 'push'
