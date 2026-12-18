@@ -7,7 +7,6 @@ struct NoteView: View {
     @State private var preview = false
     @State private var inspectorShown = true
     @State private var redoTarget: ServiceID?
-    @State private var confirmNew = false
     @State private var exportError: String?
 
     private static let folderKey = "exportFolder"
@@ -36,11 +35,6 @@ struct NoteView: View {
                 Text(redoMessage(for: target))
             }
         }
-        .confirmationDialog("Quitter cette note sans l'exporter ?", isPresented: $confirmNew, titleVisibility: .visible) {
-            Button("Nouveau cours") { model.newSession() }
-        } message: {
-            Text("Le cours reste dans « Cours à reprendre ».")
-        }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") {}
         } message: {
@@ -59,9 +53,7 @@ struct NoteView: View {
                 }
             }
             Button("Exporter en markdown…") { export() }
-            Button("Nouveau cours") {
-                if model.session?.exported == true { model.newSession() } else { confirmNew = true }
-            }
+            Button("Nouveau cours") { model.newSession() }
         }
         .formStyle(.grouped)
     }

@@ -37,7 +37,7 @@ import Foundation
         self.recorder = recorder
         self.transcribe = transcribe
         self.makeEngine = makeEngine
-        recoverable = (try? store.pending()) ?? []
+        recoverable = (try? store.all()) ?? []
         recorder.onInterruption = { [weak self] reason in
             guard let self, phase == .recording else { return }
             notice = reason
@@ -132,15 +132,15 @@ import Foundation
     }
 
     func discard(_ s: Session) {
-        // `pending()` efface les cours exportés : hors de l'accueil, il effacerait le cours ouvert.
         guard phase == .prepare, s.id != session?.id else { return }
         do { try store.delete(s) } catch { notice = "Impossible de supprimer ce cours." }
         refreshRecoverable()
     }
 
     func didExport() {
-        guard phase == .note, let s = session else { return }
-        do { session = try store.markExported(s) } catch { notice = Self.diskFailure }
+        // Sans transcription sur le disque, l'audio est la seule trace du cours.
+        guard phase == .note, let s = session, store.transcript(s) != nil else { return }
+        store.deleteAudio(s)
     }
 
     /// Après un échec, revient à la note déjà sur le disque (par exemple après un « Refaire » raté).
@@ -176,7 +176,6 @@ import Foundation
         guard var s = session else { return }
         phase = .transcribing  // avant tout `await` : un deuxième appel est ignoré
         s.serviceID = id
-        s.exported = false  // un cours exporté est effacé au lancement suivant : le nouveau résumé serait perdu
         if clearingParts { s.parts = [] }
         do {
             try Self.onDisk { try store.save(s) }
@@ -237,7 +236,6 @@ import Foundation
         guard var s = session, s.subject != subject || s.title != title else { return }
         s.subject = subject
         s.title = title
-        if phase == .note { s.exported = false }
         session = s
         do { try store.save(s) } catch { notice = Self.diskFailure }
         generatedNote = Note.updatingHeader(of: generatedNote, subject: subject, title: title)
@@ -245,21 +243,16 @@ import Foundation
     }
 
     private func noteChanged(from old: String) {
-        guard phase == .note, noteText != old, var s = session else { return }
+        guard phase == .note, noteText != old, let s = session else { return }
         do {
             try store.saveNote(noteText, s)
-            if s.exported {
-                s.exported = false  // corrigée après l'export : à exporter de nouveau
-                try store.save(s)
-                session = s
-            }
         } catch {
             notice = Self.diskFailure
         }
     }
 
     private func refreshRecoverable() {
-        recoverable = (try? store.pending()) ?? []
+        recoverable = (try? store.all()) ?? []
     }
 
     private static func build(_ s: Session, transcript: String) -> String {

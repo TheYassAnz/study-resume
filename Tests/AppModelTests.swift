@@ -104,7 +104,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(store.note(s) == model.noteText)
         #expect(model.noteText.contains("# Microservices") && model.noteText.contains("Résumé Charlie."))
         #expect(!model.noteEdited)
-        #expect(try store.pending() == [s])
+        #expect(try store.all() == [s])
         // Un moteur par partie : un réglage changé pendant le résumé vaut dès la partie suivante, comme l'avertissement affiché.
         #expect(calls.services == [.apple, .apple, .apple])
     }
@@ -126,7 +126,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         await recorded(model)
         #expect(model.phase == .failed("Limite ou crédit du service atteint."))
         let s = try #require(model.session)
-        #expect(try store.pending().first?.parts.count == 1)
+        #expect(try store.all().first?.parts.count == 1)
         #expect(store.note(s) == nil && !model.hasSavedNote)
 
         engine.fail("Bravo", nil)
@@ -135,7 +135,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(engine.words == ["Alpha", "Bravo", "Bravo", "Charlie"])
         #expect(calls.services == [.apple, .apple, .ollama, .ollama])
         #expect(model.session?.serviceID == .ollama && model.serviceID == .ollama)
-        #expect(try store.pending().first?.serviceID == .ollama)
+        #expect(try store.all().first?.serviceID == .ollama)
         #expect(calls.transcriptions == 1)
     }
 
@@ -254,7 +254,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.noteText.hasSuffix("\nMa correction"))
         let s = try #require(model.session)
         #expect(store.note(s) == model.noteText)
-        #expect(try store.pending().first?.title == "X")
+        #expect(try store.all().first?.title == "X")
         #expect(model.noteEdited)
     }
 
@@ -265,13 +265,9 @@ nonisolated final class FakeEngine: SummaryEngine {
         model.didExport()
         #expect(model.phase == .note)
         #expect(!exists(store.audioURL(s)))
-        #expect(model.session?.exported == true)
-
-        // Une correction après l'export n'est pas perdue si l'app est relancée.
-        model.noteText += "\nAprès export"
-        #expect(model.session?.exported == false)
-        #expect(try store.pending().first?.id == s.id)
-        #expect(store.note(s)?.hasSuffix("Après export") == true)
+        model.newSession()
+        #expect(try store.all().first?.id == s.id)
+        #expect(store.note(s) != nil)
     }
 
     @Test func refaireApresExportGardeLeCours() async throws {
@@ -280,8 +276,8 @@ nonisolated final class FakeEngine: SummaryEngine {
         let s = try #require(model.session)
         model.didExport()
         await model.redo(with: .apple)
-        #expect(model.phase == .note && model.session?.exported == false)
-        #expect(try store.pending().map(\.id) == [s.id])
+        #expect(model.phase == .note)
+        #expect(try store.all().map(\.id) == [s.id])
     }
 
     @Test func reessayerUneTranscriptionNeDependPasDuService() async throws {
@@ -312,7 +308,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.phase == .prepare && model.session == nil && model.noteText.isEmpty)
         #expect(model.recoverable.count == 1)
         model.discard(model.recoverable[0])
-        #expect(try model.recoverable.isEmpty && store.pending().isEmpty)
+        #expect(try model.recoverable.isEmpty && store.all().isEmpty)
     }
 
     @Test func disqueQuiRefuse() async throws {
@@ -331,19 +327,6 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(exists(store.audioURL(s)))
     }
 
-    @Test func supprimerApresExportGardeLeCoursOuvert() async throws {
-        let other = try store.create(subject: "", title: "Autre", serviceID: .apple)
-        let model = makeModel()
-        await recorded(model)
-        let s = try #require(model.session)
-        model.didExport()
-        model.discard(other)
-        #expect(exists(store.audioURL(other).deletingLastPathComponent()))
-        model.noteText += "\nAprès export"
-        #expect(model.notice == nil)
-        #expect(store.note(s)?.hasSuffix("Après export") == true)
-    }
-
     @Test func titreChangePendantLeDemarrage() async throws {
         let model = makeModel()
         model.subject = "Archi"
@@ -354,7 +337,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         }
         await model.start()
         #expect(model.session?.title == "Après" && model.session?.subject == "Réseaux")
-        #expect(try store.pending().first?.title == "Après")
+        #expect(try store.all().first?.title == "Après")
         await model.stop()
         #expect(model.noteText.contains("# Après\n"))
     }
