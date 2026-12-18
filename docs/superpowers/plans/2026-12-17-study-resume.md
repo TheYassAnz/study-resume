@@ -18,7 +18,7 @@
 - Aucune clé API dans un fichier, un journal ou un message d'erreur : trousseau uniquement.
 - `https://` obligatoire, sauf `http://` vers ce Mac ou le réseau local.
 - Taille d'une partie : 8 000 caractères au plus, pour tous les services.
-- Les tests n'appellent jamais un vrai service en ligne et n'écrivent jamais dans le vault.
+- Les tests n'appellent jamais un vrai service en ligne et n'écrivent jamais dans tes dossiers.
 - Isolation par défaut `MainActor` dans les deux cibles. Les fonctions pures et les types `Sendable` sont marqués `nonisolated`.
 - `git add -A` avant chaque commit. Chaque message se termine par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -618,7 +618,7 @@ Ouvrir `build/Build/Products/Debug/StudyResume.app`. Enregistrer 30 s de parole 
 **Interfaces:**
 - Consumes: `AppModel` (6), `Note.fileBaseName` (2)
 - Produces:
-  - `nonisolated enum Exporter { static func write(note: String, transcript: String, to noteURL: URL) throws; static var defaultFolder: URL }`
+  - `nonisolated enum Exporter { static func write(note: String, transcript: String, to noteURL: URL) throws }`
   - `nonisolated enum MarkdownBlock: Equatable { case heading(Int, String), bullet(Int, String), paragraph(String); static func parse(_: String) -> [MarkdownBlock] }`
   - `struct MarkdownPreview: View { init(_ markdown: String) }`
 
@@ -660,13 +660,13 @@ Ouvrir `build/Build/Products/Debug/StudyResume.app`. Enregistrer 30 s de parole 
 
 - [ ] **Step 3: Implémenter `Exporter` et `MarkdownPreview`**
 
-`write` écrit d'abord la transcription, puis la note, de façon atomique : si la note existe, tout est exporté. Une transcription de même nom est gardée si son contenu est identique, sinon la nouvelle prend le premier numéro libre. `defaultFolder` : `~/DEV/PERSO/secondBrain/00-Inbox/Claude`, ou Documents s'il n'existe pas. L'aperçu ignore les propriétés en tête de note et met en forme le gras et l'italique avec `AttributedString(markdown:options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))`.
+`write` écrit d'abord la transcription, puis la note, de façon atomique : si la note existe, tout est exporté. Une transcription de même nom est gardée si son contenu est identique, sinon la nouvelle prend le premier numéro libre. L'export s'ouvre d'abord sur Documents. L'aperçu ignore les propriétés en tête de note et met en forme le gras et l'italique avec `AttributedString(markdown:options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))`.
 
 - [ ] **Step 4: Construire `NoteView`**
 
 - `TextEditor` sur `noteText`, police à chasse fixe. Bouton « Aperçu » dans la barre d'outils (`Toggle`) : `MarkdownPreview` remplace l'éditeur.
 - Panneau `.inspector` : matière, titre, `Menu` « Refaire le résumé avec… » (confirmation si `noteEdited`), « Exporter en markdown… », « Nouveau cours ».
-- Export : `NSSavePanel`, nom `Note.fileBaseName(date:title:)` + `.md`. `directoryURL` = `Exporter.defaultFolder` au premier export seulement, ensuite le panneau retient le dernier dossier. `NSSavePanel` confirme lui-même le remplacement de la note. Après l'écriture : `didExport()`. En cas d'erreur : une alerte, et rien n'est supprimé.
+- Export : `NSSavePanel`, nom `Note.fileBaseName(date:title:)` + `.md`. `directoryURL` = Documents au premier export seulement, ensuite le panneau retient le dernier dossier. `NSSavePanel` confirme lui-même le remplacement de la note. Après l'écriture : `didExport()`. En cas d'erreur : une alerte, et rien n'est supprimé.
 
 - [ ] **Step 5: Vérifier la réussite** — `TEST` complet. Attendu : code 0.
 

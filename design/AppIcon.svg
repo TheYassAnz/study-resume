@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B2774"/>
+      <stop offset="1" stop-color="#16133A"/>
+    </linearGradient>
+  </defs>
+  <!-- grille d'icône macOS : forme 824×824, marge 100 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g stroke-linecap="round" stroke-width="56">
+    <g stroke="#A5B4FC">
+      <line x1="232" y1="452" x2="232" y2="572"/>
+      <line x1="308" y1="362" x2="308" y2="662"/>
+      <line x1="384" y1="302" x2="384" y2="722"/>
+      <line x1="460" y1="392" x2="460" y2="632"/>
+      <line x1="536" y1="457" x2="536" y2="567"/>
+    </g>
+    <g stroke="#FFFFFF">
+      <line x1="626" y1="402" x2="796" y2="402"/>
+      <line x1="626" y1="512" x2="756" y2="512"/>
+      <line x1="626" y1="622" x2="700" y2="622"/>
+    </g>
+  </g>
+</svg>
