@@ -68,7 +68,8 @@ import Foundation
 
     // MARK: - Traitement
 
-    /// Enregistre le service choisi. Faux, avec phase `.failed`, si le disque refuse.
+    /// Enregistre le service choisi. Faux si le disque refuse : une reprise passe à `.failed`.
+    /// Un « Refaire » n'a alors rien changé : le cours reste sur sa note, avec `notice`.
     func prepareRun(with id: ServiceID, clearingParts: Bool) -> Bool {
         var s = session
         s.serviceID = id
@@ -79,7 +80,7 @@ import Foundation
         do {
             try onDisk { try store.save(s) }
         } catch {
-            phase = .failed(Self.diskFailure)
+            if clearingParts { notice = Self.diskFailure } else { phase = .failed(Self.diskFailure) }
             return false
         }
         session = s

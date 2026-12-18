@@ -552,6 +552,40 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(engine.words.count == 7)
     }
 
+    @Test func refaireRefuseGardeLesCorrections() async throws {
+        let model = makeModel()
+        let course = try await recorded(model)
+        course.noteText += "\nMa correction"
+        let corrected = course.noteText
+        let folder = store.audioURL(course.session).deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        model.redo(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .note && course.notice == Course.diskFailure)
+        #expect(model.active.isEmpty && engine.words.count == 3 && course.session.serviceID == .apple)
+        #expect(course.noteText == corrected && store.note(course.session) == corrected)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        model.redo(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .note && course.notice == nil && engine.words.count == 6 && !course.noteEdited)
+    }
+
+    @Test func refaireRefuseApresUnRetourALaNote() async throws {
+        let (model, course, old) = try await redoInterrupted()
+        course.backToNote()
+        let folder = store.audioURL(course.session).deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        model.redo(course, with: .ollama)
+        // Sinon « Reprendre » compléterait les parties du premier « Refaire », sans la marque.
+        model.retry(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .note && course.notice == Course.diskFailure)
+        #expect(course.noteText == old && store.note(course.session) == old && engine.words.count == 5)
+    }
+
     @Test func coursDUneVersionPrecedente() async throws {
         let s = try await recorded(makeModel()).session
         let url = store.audioURL(s).deletingLastPathComponent().appending(path: "session.json")
