@@ -18,6 +18,8 @@ import Foundation
     var serviceID = ServiceID.apple
     var microphoneID: String?
 
+    /// Appelé après chaque analyse, réussie ou non.
+    @ObservationIgnored var onFinish: ((Course) -> Void)?
     @ObservationIgnored private(set) var worker: Task<Void, Never>?
     @ObservationIgnored private let store: SessionStore
     @ObservationIgnored private let recorder: any Recording
@@ -125,6 +127,7 @@ import Foundation
                 current = next
                 await next.process(transcribe: transcribe, makeEngine: makeEngine)
                 current = nil
+                onFinish?(next)
             }
             worker = nil  // aucun `await` depuis le test de la boucle : rien ne peut s'ajouter entre les deux
         }

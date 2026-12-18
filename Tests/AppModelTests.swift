@@ -525,6 +525,22 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(b.phase == .note && model.toResume.map(\.title) == ["A"])
     }
 
+    @Test func finDAnalyseSignalee() async throws {
+        calls.transcribePause = .milliseconds(200)
+        engine.fail("Alpha", .quota)
+        let model = makeModel()
+        var finished: [String] = []
+        model.onFinish = { finished.append($0.title) }
+        let a = try await captured(model, "A")
+        _ = try await captured(model, "B")
+        let c = try await captured(model, "C")
+        model.delete(c)
+        try await waitFor(a, .failed("Limite ou crédit du service atteint."))
+        engine.fail("Alpha", nil)
+        await model.worker?.value
+        #expect(finished == ["A", "B"])
+    }
+
     @Test func consulterPendantUnEnregistrement() async throws {
         let model = makeModel()
         let old = try await recorded(model)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct StudyResumeApp: App {
@@ -39,8 +40,52 @@ struct StudyResumeApp: App {
 }
 
 /// Quitter pendant un cours demande d'abord : l'enregistrement ne peut pas être refait.
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    var model: AppModel?
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    var model: AppModel? {
+        didSet { model?.onFinish = { [weak self] in self?.notify($0) } }
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard !StudyResumeApp.isRunningTests else { return }
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    private func notify(_ course: Course) {
+        if model?.selection == course.id && NSApp.isActive { return }
+        let body: String
+        switch course.phase {
+        case .note: body = "Le résumé est prêt."
+        case .failed(let message): body = message
+        default: return
+        }
+        let title = course.title.isEmpty ? "Sans titre" : course.title
+        let id = course.id.uuidString
+        Task {
+            let center = UNUserNotificationCenter.current()
+            // Refus ou erreur : la liste à gauche suffit.
+            guard (try? await center.requestAuthorization(options: [.alert])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        }
+    }
+
+    // Sans `.banner`, macOS n'affiche rien quand l'app est devant.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions { [.banner, .list] }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let id = UUID(uuidString: response.notification.request.identifier)
+        await MainActor.run {
+            if let model, let id, model.courses.contains(where: { $0.id == id }) { model.selection = id }
+            NSApp.activate()
+            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model, model.recording != nil else { return .terminateNow }
