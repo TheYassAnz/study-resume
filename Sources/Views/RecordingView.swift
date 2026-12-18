@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct RecordingView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
+    @Bindable var course: Course
     let recorder: Recorder
     let settings: ServiceSettings
     @State private var confirmStop = false
@@ -9,8 +10,8 @@ struct RecordingView: View {
     var body: some View {
         VStack(spacing: 24) {
             VStack {
-                TextField("Titre", text: $model.title).font(.title2)
-                TextField("Matière", text: $model.subject).foregroundStyle(.secondary)
+                TextField("Titre", text: $course.title).font(.title2)
+                TextField("Matière", text: $course.subject).foregroundStyle(.secondary)
             }
             .textFieldStyle(.plain)
             .multilineTextAlignment(.center)
@@ -43,7 +44,7 @@ struct RecordingView: View {
                 } message: {
                     Text("L'enregistrement ne pourra pas reprendre.")
                 }
-            ServiceMessage(readiness: settings.readiness(of: model.session?.serviceID ?? model.serviceID))
+            ServiceMessage(readiness: settings.readiness(of: course.session.serviceID))
         }
         .padding(32)
     }

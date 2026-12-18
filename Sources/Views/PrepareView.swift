@@ -5,7 +5,6 @@ struct PrepareView: View {
     @Bindable var model: AppModel
     @Bindable var settings: ServiceSettings
     @State private var microphones: [Microphone] = []
-    @State private var discarding: Session?
 
     var body: some View {
         let readiness = settings.readiness(of: settings.selected)
@@ -28,29 +27,9 @@ struct PrepareView: View {
             }
             Section {
                 Button("Démarrer l'enregistrement") { Task { await model.start() } }
-                    .disabled(!readiness.canStart)
-            }
-            if !model.recoverable.isEmpty {
-                Section("Cours à reprendre") {
-                    ForEach(model.recoverable) { s in
-                        // Reprendre utilise le service du cours ; une note déjà écrite s'affiche sans rien envoyer.
-                        let service = model.hasNote(s) ? nil : settings.readiness(of: s.serviceID)
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(s.title.isEmpty ? "Sans titre" : s.title)
-                                Text(
-                                    [s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
-                                        .filter { !$0.isEmpty }.joined(separator: " · ")
-                                )
-                                .foregroundStyle(.secondary)
-                                if let service { ServiceMessage(readiness: service) }
-                            }
-                            Spacer()
-                            Button("Reprendre") { Task { await model.resume(s) } }
-                                .disabled(service?.canStart == false && settings.contains(s.serviceID))
-                            Button("Supprimer…") { discarding = s }
-                        }
-                    }
+                    .disabled(!readiness.canStart || model.recording != nil)
+                if model.recording != nil {
+                    Text("Un enregistrement est déjà en cours.").foregroundStyle(.secondary)
                 }
             }
         }
@@ -58,19 +37,6 @@ struct PrepareView: View {
         .toolbar {
             SettingsLink { Label("Réglages", systemImage: "gearshape") }
                 .accessibilityLabel("Réglages")
-        }
-        .confirmationDialog(
-            "Supprimer ce cours ?",
-            isPresented: Binding {
-                discarding != nil
-            } set: {
-                if !$0 { discarding = nil }
-            },
-            presenting: discarding
-        ) { s in
-            Button("Supprimer", role: .destructive) { model.discard(s) }
-        } message: { _ in
-            Text("L'audio, la transcription et la note de ce cours seront effacés.")
         }
         .onAppear { microphones = Recorder.microphones() }
         .onReceive(

@@ -28,7 +28,8 @@ nonisolated struct Session: Codable, Identifiable, Equatable, Sendable {
     let date: Date
     var serviceID: ServiceID
     var parts: [PartResult]
-    var exported: Bool
+    /// Vrai tant qu'un « Refaire » n'a pas écrit sa note : celle du disque est encore l'ancienne.
+    var redoing: Bool?
 }
 
 nonisolated struct SessionStore: Sendable {
@@ -43,7 +44,7 @@ nonisolated struct SessionStore: Sendable {
         let date = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let s = Session(
             id: UUID(), subject: subject, title: title, date: date,
-            serviceID: serviceID, parts: [], exported: false)
+            serviceID: serviceID, parts: [])
         try save(s)
         return s
     }
@@ -55,7 +56,7 @@ nonisolated struct SessionStore: Sendable {
         try encoder.encode(s).write(to: folder(s).appending(path: "session.json"), options: .atomic)
     }
 
-    func pending() throws -> [Session] {
+    func all() throws -> [Session] {
         guard FileManager.default.fileExists(atPath: root.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -64,7 +65,7 @@ nonisolated struct SessionStore: Sendable {
             guard let data = try? Data(contentsOf: dir.appending(path: "session.json")),
                 let s = try? decoder.decode(Session.self, from: data)
             else { continue }
-            if s.exported { try? FileManager.default.removeItem(at: dir) } else { result.append(s) }
+            result.append(s)
         }
         return result.sorted { $0.date > $1.date }
     }
@@ -73,12 +74,8 @@ nonisolated struct SessionStore: Sendable {
         try FileManager.default.removeItem(at: folder(s))
     }
 
-    func markExported(_ s: Session) throws -> Session {
-        var s = s
+    func deleteAudio(_ s: Session) {
         try? FileManager.default.removeItem(at: audioURL(s))
-        s.exported = true
-        try save(s)
-        return s
     }
 
     func audioURL(_ s: Session) -> URL { folder(s).appending(path: "audio.caf") }

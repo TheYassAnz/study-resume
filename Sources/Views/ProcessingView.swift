@@ -2,12 +2,13 @@ import SwiftUI
 
 struct ProcessingView: View {
     let model: AppModel
+    @Bindable var course: Course
     let settings: ServiceSettings
     @State private var service = ServiceID.apple
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if case .failed(let message) = model.phase {
+            if case .failed(let message) = course.phase {
                 let readiness = settings.readiness(of: service)
                 Label(message, systemImage: "exclamationmark.triangle")
                 Picker("Résumé", selection: $service) {
@@ -15,30 +16,32 @@ struct ProcessingView: View {
                 }
                 ServiceMessage(readiness: readiness)
                 HStack {
-                    Button("Réessayer") { Task { await model.retry(with: service) } }
-                        .disabled(!model.canRetry(with: readiness))
-                    if model.hasSavedNote {
-                        Button("Revenir à la note") { model.backToNote() }
+                    Button("Reprendre") { model.retry(course, with: service) }
+                        .disabled(!course.canRetry(with: readiness))
+                    if course.hasSavedNote {
+                        Button("Revenir à la note") { course.backToNote() }
                     }
-                    // Sans issue, un cours sans parole bloquerait l'app ; il reste à reprendre depuis l'accueil.
-                    Button("Nouveau cours") { model.newSession() }
                 }
             } else {
                 step("Enregistrement", done: true, current: false)
-                step("Transcription", done: model.phase != .transcribing, current: model.phase == .transcribing)
-                step("Résumé", done: false, current: model.phase != .transcribing)
-                if case .summarizing(let part, let total) = model.phase {
+                let queued = course.phase == .queued
+                let transcribing = course.phase == .transcribing
+                step("Transcription", done: !queued && !transcribing, current: transcribing)
+                step("Résumé", done: false, current: !queued && !transcribing)
+                if queued {
+                    Text("En attente de la fin de l'analyse précédente.").foregroundStyle(.secondary)
+                } else if case .summarizing(let part, let total) = course.phase {
                     ProgressView(value: Double(part - 1), total: Double(total))
                     Text("partie \(part) sur \(total)").monospacedDigit().foregroundStyle(.secondary)
                 } else {
                     ProgressView()
                 }
-                ServiceMessage(readiness: settings.readiness(of: model.session?.serviceID ?? model.serviceID))
+                ServiceMessage(readiness: settings.readiness(of: course.session.serviceID))
             }
         }
         .padding(32)
         .frame(maxWidth: 420)
-        .onAppear { service = settings.contains(model.serviceID) ? model.serviceID : .apple }
+        .onAppear { service = settings.contains(course.session.serviceID) ? course.session.serviceID : .apple }
         .onChange(of: settings.ids) { if !settings.contains(service) { service = .apple } }
     }
 

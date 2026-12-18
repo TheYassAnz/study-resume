@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 struct NoteView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
+    @Bindable var course: Course
     let settings: ServiceSettings
     @State private var preview = false
     @State private var inspectorShown = true
     @State private var redoTarget: ServiceID?
-    @State private var confirmNew = false
     @State private var exportError: String?
 
     private static let folderKey = "exportFolder"
@@ -15,9 +15,9 @@ struct NoteView: View {
     var body: some View {
         Group {
             if preview {
-                MarkdownPreview(model.noteText)
+                MarkdownPreview(course.noteText)
             } else {
-                TextEditor(text: $model.noteText)
+                TextEditor(text: $course.noteText)
                     .font(.system(.body, design: .monospaced))
                     .padding(4)
             }
@@ -29,17 +29,12 @@ struct NoteView: View {
         .inspector(isPresented: $inspectorShown) { inspector.inspectorColumnWidth(min: 220, ideal: 260, max: 340) }
         .confirmationDialog(redoTitle, isPresented: Binding(get: { redoTarget != nil }, set: { if !$0 { redoTarget = nil } }), titleVisibility: .visible) {
             if let target = redoTarget {
-                Button("Refaire le résumé") { Task { await model.redo(with: target) } }
+                Button("Refaire le résumé") { model.redo(course, with: target) }
             }
         } message: {
             if let target = redoTarget {
                 Text(redoMessage(for: target))
             }
-        }
-        .confirmationDialog("Quitter cette note sans l'exporter ?", isPresented: $confirmNew, titleVisibility: .visible) {
-            Button("Nouveau cours") { model.newSession() }
-        } message: {
-            Text("Le cours reste dans « Cours à reprendre ».")
         }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") {}
@@ -50,8 +45,8 @@ struct NoteView: View {
 
     private var inspector: some View {
         Form {
-            TextField("Matière", text: $model.subject)
-            TextField("Titre", text: $model.title)
+            TextField("Matière", text: $course.subject)
+            TextField("Titre", text: $course.title)
             Menu("Refaire le résumé avec…") {
                 ForEach(settings.ids, id: \.self) { id in
                     Button(settings.label(of: id)) { redoTarget = id }
@@ -59,9 +54,6 @@ struct NoteView: View {
                 }
             }
             Button("Exporter en markdown…") { export() }
-            Button("Nouveau cours") {
-                if model.session?.exported == true { model.newSession() } else { confirmNew = true }
-            }
         }
         .formStyle(.grouped)
     }
@@ -70,26 +62,25 @@ struct NoteView: View {
 
     private func redoMessage(for id: ServiceID) -> String {
         let location = settings.readiness(of: id).message
-        return model.noteEdited ? "\(location) Tes corrections à la main seront remplacées." : location
+        return course.noteEdited ? "\(location) Tes corrections à la main seront remplacées." : location
     }
 
     private func export() {
-        guard let session = model.session else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
-        panel.nameFieldStringValue = Note.fileBaseName(date: session.date, title: model.title) + ".md"
+        panel.nameFieldStringValue = Note.fileBaseName(date: course.session.date, title: course.title) + ".md"
         // Documents la première fois ; ensuite le dernier dossier choisi.
         panel.directoryURL =
             UserDefaults.standard.string(forKey: Self.folderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.documentsDirectory
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try Exporter.write(note: model.noteText, transcript: model.transcript, to: url)
+            try Exporter.write(note: course.noteText, transcript: course.transcript, to: url)
         } catch {
             exportError = "La note n'a pas pu être écrite dans ce dossier. Rien n'a été supprimé : choisis un autre dossier et réessaie."
             return
         }
         UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: Self.folderKey)
-        model.didExport()
+        course.didExport()
     }
 }
