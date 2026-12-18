@@ -7,7 +7,7 @@ struct PrepareView: View {
     @State private var discarding: Session?
 
     var body: some View {
-        let readiness = ServiceReadiness(settings.selected, settings[settings.selected])
+        let readiness = settings.readiness(of: settings.selected)
         Form {
             Section {
                 TextField("Matière", text: $model.subject)
@@ -19,8 +19,7 @@ struct PrepareView: View {
                 Picker("Résumé", selection: $settings.selected) {
                     ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Text(readiness.message)
-                    .foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
+                ServiceMessage(readiness: readiness)
             }
             Section {
                 Button("Démarrer l'enregistrement") { Task { await model.start() } }
@@ -29,15 +28,19 @@ struct PrepareView: View {
             if !model.recoverable.isEmpty {
                 Section("Cours à reprendre") {
                     ForEach(model.recoverable) { s in
+                        // Reprendre utilise le service du cours ; une note déjà écrite s'affiche sans rien envoyer.
+                        let service = model.hasNote(s) ? nil : settings.readiness(of: s.serviceID)
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(s.title.isEmpty ? "Sans titre" : s.title)
                                 Text([s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .foregroundStyle(.secondary)
+                                if let service { ServiceMessage(readiness: service) }
                             }
                             Spacer()
                             Button("Reprendre") { Task { await model.resume(s) } }
+                                .disabled(service?.canStart == false)
                             Button("Supprimer…") { discarding = s }
                         }
                     }
@@ -57,5 +60,15 @@ struct PrepareView: View {
         }
         .onAppear { microphones = Recorder.microphones() }
         .onChange(of: settings.selected, initial: true) { model.serviceID = settings.selected }
+    }
+}
+
+/// Où part le texte du cours, ou pourquoi le service n'est pas prêt.
+struct ServiceMessage: View {
+    let readiness: ServiceReadiness
+
+    var body: some View {
+        Text(readiness.message)
+            .foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
     }
 }

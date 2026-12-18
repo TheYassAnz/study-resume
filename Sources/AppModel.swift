@@ -48,6 +48,9 @@ import Foundation
     /// Une note du cours est sur le disque : « Revenir à la note » est possible après un échec.
     var hasSavedNote: Bool { session.flatMap(store.note) != nil }
 
+    /// La note de ce cours est écrite : « Reprendre » l'affiche sans rien envoyer.
+    func hasNote(_ s: Session) -> Bool { store.note(s) != nil }
+
     func start() async {
         guard phase == .prepare, !starting else { return }
         starting = true
@@ -183,12 +186,11 @@ import Foundation
             }
             fallback = "Le résumé a échoué."
             let parts = Splitter.split(text)
-            var engine: (any SummaryEngine)?
             while var s = session, s.parts.count < parts.count {
                 let part = parts[s.parts.count]
                 phase = .summarizing(part: s.parts.count + 1, of: parts.count)
-                let current = try engine ?? makeEngine(s.serviceID)
-                engine = current
+                // Créé pour chaque partie : un changement de réglages, déjà affiché à l'écran, vaut dès la suivante.
+                let current = try makeEngine(s.serviceID)
                 let result: PartResult
                 do {
                     result = .summary(try await current.summarize(part))

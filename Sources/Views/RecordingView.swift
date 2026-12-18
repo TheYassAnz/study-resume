@@ -3,6 +3,7 @@ import SwiftUI
 struct RecordingView: View {
     @Bindable var model: AppModel
     let recorder: Recorder
+    let settings: ServiceSettings
 
     var body: some View {
         VStack(spacing: 24) {
@@ -36,6 +37,7 @@ struct RecordingView: View {
 
             Button("Arrêter et résumer") { Task { await model.stop() } }
                 .controlSize(.large)
+            ServiceMessage(readiness: settings.readiness(of: model.session?.serviceID ?? model.serviceID))
         }
         .padding(32)
     }

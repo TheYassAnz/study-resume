@@ -8,13 +8,12 @@ struct ProcessingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if case .failed(let message) = model.phase {
-                let readiness = ServiceReadiness(service, settings[service])
+                let readiness = settings.readiness(of: service)
                 Label(message, systemImage: "exclamationmark.triangle")
                 Picker("Résumé", selection: $service) {
                     ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Text(readiness.message)
-                    .foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
+                ServiceMessage(readiness: readiness)
                 HStack {
                     Button("Réessayer") { Task { await model.retry(with: service) } }
                         .disabled(!readiness.canStart)
@@ -34,6 +33,7 @@ struct ProcessingView: View {
                 } else {
                     ProgressView()
                 }
+                ServiceMessage(readiness: settings.readiness(of: model.session?.serviceID ?? model.serviceID))
             }
         }
         .padding(32)

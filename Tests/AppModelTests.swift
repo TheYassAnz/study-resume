@@ -101,6 +101,19 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.noteText.contains("# Microservices") && model.noteText.contains("Résumé Charlie."))
         #expect(!model.noteEdited)
         #expect(try store.pending() == [s])
+        // Un moteur par partie : un réglage changé pendant le résumé vaut dès la partie suivante, comme l'avertissement affiché.
+        #expect(calls.services == [.apple, .apple, .apple])
+    }
+
+    @Test func noteEcriteDUnCoursAReprendre() async throws {
+        engine.fail("Bravo", .quota)
+        let model = makeModel()
+        await recorded(model)
+        let s = try #require(model.session)
+        #expect(!model.hasNote(s))
+        engine.fail("Bravo", nil)
+        await model.retry(with: .apple)
+        #expect(model.hasNote(s))
     }
 
     @Test func reessayerReprendALaSuite() async throws {
@@ -116,7 +129,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         await model.retry(with: .ollama)
         #expect(model.phase == .note)
         #expect(engine.words == ["Alpha", "Bravo", "Bravo", "Charlie"])
-        #expect(calls.services == [.apple, .ollama])
+        #expect(calls.services == [.apple, .apple, .ollama, .ollama])
         #expect(model.session?.serviceID == .ollama && model.serviceID == .ollama)
         #expect(try store.pending().first?.serviceID == .ollama)
         #expect(calls.transcriptions == 1)
@@ -138,7 +151,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.phase == .note)
         #expect(engine.words == ["Alpha", "Bravo", "Charlie", "Alpha", "Bravo", "Charlie"])
         #expect(calls.transcriptions == 1)
-        #expect(calls.services == [.apple, .lmStudio])
+        #expect(calls.services == [.apple, .apple, .apple, .lmStudio, .lmStudio, .lmStudio])
         #expect(model.session?.parts.count == 3 && model.session?.serviceID == .lmStudio)
     }
 
@@ -360,7 +373,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         await model.retry(with: .nim)
         await redo.value
         #expect(model.phase == .note && engine.words.count == 7)
-        #expect(calls.services == [.apple, .ollama, .lmStudio] && calls.transcriptions == 1)
+        #expect(calls.services == [.apple, .apple, .ollama, .ollama, .lmStudio, .lmStudio, .lmStudio] && calls.transcriptions == 1)
     }
 
     @Test func repriseNeResumeQueLesPartiesManquantes() async throws {

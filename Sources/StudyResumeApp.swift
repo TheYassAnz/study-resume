@@ -42,7 +42,7 @@ private struct ContentView: View {
         Group {
             switch model.phase {
             case .prepare: PrepareView(model: model, settings: settings)
-            case .recording: RecordingView(model: model, recorder: recorder)
+            case .recording: RecordingView(model: model, recorder: recorder, settings: settings)
             case .transcribing, .summarizing, .failed: ProcessingView(model: model, settings: settings)
             // Remplacé par l'écran de la note à la tâche 8.
             case .note: ScrollView { Text(model.noteText).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }

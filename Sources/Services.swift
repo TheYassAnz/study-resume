@@ -160,6 +160,8 @@ nonisolated enum ServiceReadiness: Equatable {
 }
 
 extension ServiceSettings {
+    func readiness(of id: ServiceID) -> ServiceReadiness { ServiceReadiness(id, self[id]) }
+
     func engine(for id: ServiceID, keychain: Keychain = Keychain()) throws -> any SummaryEngine {
         guard id != .apple else { return AppleEngine() }
         let config = self[id]
