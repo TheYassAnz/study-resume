@@ -543,6 +543,23 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.notice == "Micro déconnecté. L'enregistrement est arrêté.")
     }
 
+    @Test func echecDEcritureApresUneInterruption() async throws {
+        let model = makeModel()
+        let old = try await recorded(model)
+        await model.start()
+        let live = try #require(model.recording)
+        model.selection = old.id
+        recorder.onInterruption?("Micro déconnecté.")
+        try await waitFor(live, .note)
+        let folder = store.audioURL(old.session).deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        old.noteText += "\nMa correction"
+        // Les deux messages existent ensemble : l'écran doit montrer les deux.
+        #expect(model.notice == "Micro déconnecté. L'enregistrement est arrêté.")
+        #expect(model.selected?.notice?.hasPrefix("Impossible d'enregistrer") == true)
+    }
+
     @Test func supprimerUnCoursEnAttente() async throws {
         calls.transcribePause = .milliseconds(200)
         let model = makeModel()

@@ -81,11 +81,17 @@ private struct ContentView: View {
         }
         .frame(minWidth: 480, minHeight: 420)
         .safeAreaInset(edge: .top) {
-            if let notice = model.notice ?? model.selected?.notice {
-                Label(notice, systemImage: "info.circle")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(.yellow.opacity(0.2))
+            // Les deux ensemble : un message de l'app ne doit pas cacher qu'une correction n'est pas enregistrée.
+            let notices = [model.notice, model.selected?.notice].compactMap { $0 }
+            if !notices.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(notices, id: \.self) { notice in
+                        Label(notice, systemImage: "info.circle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(.yellow.opacity(0.2))
+                    }
+                }
             }
         }
     }
