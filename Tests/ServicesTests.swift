@@ -123,6 +123,19 @@ import Foundation
         #expect(reread.draft(for: id) == ServiceDraft(name: "LM Studio · Qwen", address: "http://localhost:1234/v1", model: "qwen", key: ""))
     }
 
+    @Test func chargementIgnoreLesIdentifiantsEnDouble() throws {
+        let name = UUID().uuidString
+        let d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
+        let stored = [CustomService(id: ServiceID(rawValue: "custom.a"), name: "A"),
+                      CustomService(id: .lmStudio, name: "Faux"),
+                      CustomService(id: ServiceID(rawValue: "custom.a"), name: "Doublon")]
+        d.set(try JSONEncoder().encode(stored), forKey: "customServices")
+        let s = ServiceSettings(defaults: d)
+        #expect(s.ids == ServiceID.builtIns + [ServiceID(rawValue: "custom.a")])
+        #expect(s.label(of: ServiceID(rawValue: "custom.a")) == "A")
+    }
+
     @Test func problemesDuBrouillon() throws {
         let f = Fixture(); defer { f.done() }
         let s = f.s

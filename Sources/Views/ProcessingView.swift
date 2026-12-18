@@ -39,6 +39,7 @@ struct ProcessingView: View {
         .padding(32)
         .frame(maxWidth: 420)
         .onAppear { service = settings.contains(model.serviceID) ? model.serviceID : .apple }
+        .onChange(of: settings.ids) { if !settings.contains(service) { service = .apple } }
     }
 
     private func step(_ title: String, done: Bool, current: Bool) -> some View {

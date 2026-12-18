@@ -84,8 +84,11 @@ nonisolated struct ServiceDraft: Equatable, Sendable {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let customs = defaults.data(forKey: "customServices")
-            .flatMap { try? JSONDecoder().decode([CustomService].self, from: $0) } ?? []
+        var seen = Set(ServiceID.builtIns)
+        // Un doublon ou un identifiant intégré dans les données stockées ferait planter le dictionnaire : on garde le premier.
+        let customs = (defaults.data(forKey: "customServices")
+            .flatMap { try? JSONDecoder().decode([CustomService].self, from: $0) } ?? [])
+            .filter { seen.insert($0.id).inserted }
         self.customs = customs
         let known = ServiceID.builtIns + customs.map(\.id)
         let saved = defaults.string(forKey: "selected").map(ServiceID.init(rawValue:))
