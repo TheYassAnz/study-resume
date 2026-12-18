@@ -5,7 +5,7 @@ struct PrepareView: View {
     @Bindable var model: AppModel
     @Bindable var settings: ServiceSettings
     @State private var microphones: [Microphone] = []
-    @State private var discarding: Session?
+    @State private var discarding: Course?
 
     var body: some View {
         let readiness = settings.readiness(of: settings.selected)
@@ -28,27 +28,27 @@ struct PrepareView: View {
             }
             Section {
                 Button("Démarrer l'enregistrement") { Task { await model.start() } }
-                    .disabled(!readiness.canStart)
+                    .disabled(!readiness.canStart || model.recording != nil)
+                if model.recording != nil {
+                    Text("Un enregistrement est déjà en cours.").foregroundStyle(.secondary)
+                }
             }
-            if !model.recoverable.isEmpty {
+            if !model.courses.isEmpty {
                 Section("Cours à reprendre") {
-                    ForEach(model.recoverable) { s in
-                        // Reprendre utilise le service du cours ; une note déjà écrite s'affiche sans rien envoyer.
-                        let service = model.hasNote(s) ? nil : settings.readiness(of: s.serviceID)
+                    ForEach(model.courses) { course in
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(s.title.isEmpty ? "Sans titre" : s.title)
+                                Text(course.title.isEmpty ? "Sans titre" : course.title)
                                 Text(
-                                    [s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
+                                    [course.subject, course.session.date.formatted(date: .abbreviated, time: .shortened)]
                                         .filter { !$0.isEmpty }.joined(separator: " · ")
                                 )
                                 .foregroundStyle(.secondary)
-                                if let service { ServiceMessage(readiness: service) }
                             }
                             Spacer()
-                            Button("Reprendre") { Task { await model.resume(s) } }
-                                .disabled(service?.canStart == false && settings.contains(s.serviceID))
-                            Button("Supprimer…") { discarding = s }
+                            Button("Ouvrir") { model.selection = course.id }
+                            Button("Supprimer…") { discarding = course }
+                                .disabled(!model.canDelete(course))
                         }
                     }
                 }
@@ -67,8 +67,8 @@ struct PrepareView: View {
                 if !$0 { discarding = nil }
             },
             presenting: discarding
-        ) { s in
-            Button("Supprimer", role: .destructive) { model.discard(s) }
+        ) { course in
+            Button("Supprimer", role: .destructive) { model.delete(course) }
         } message: { _ in
             Text("L'audio, la transcription et la note de ce cours seront effacés.")
         }

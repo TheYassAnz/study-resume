@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model, model.phase == .recording else { return .terminateNow }
+        guard let model, model.recording != nil else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Un cours est en cours d'enregistrement."
         alert.informativeText = "Si tu arrêtes, ce qui a été enregistré est gardé dans « Cours à reprendre »."
@@ -65,16 +65,23 @@ private struct ContentView: View {
 
     var body: some View {
         Group {
-            switch model.phase {
-            case .prepare: PrepareView(model: model, settings: settings)
-            case .recording: RecordingView(model: model, recorder: recorder, settings: settings)
-            case .transcribing, .summarizing, .failed: ProcessingView(model: model, settings: settings)
-            case .note: NoteView(model: model, settings: settings)
+            if let course = model.selected {
+                Group {
+                    switch course.phase {
+                    case .recording: RecordingView(model: model, course: course, recorder: recorder, settings: settings)
+                    case .queued, .transcribing, .summarizing, .failed: ProcessingView(model: model, course: course, settings: settings)
+                    case .note: NoteView(model: model, course: course, settings: settings)
+                    }
+                }
+                // Sans cela, l'aperçu, le service choisi et les confirmations d'un cours resteraient affichés sur le suivant.
+                .id(course.id)
+            } else {
+                PrepareView(model: model, settings: settings)
             }
         }
         .frame(minWidth: 480, minHeight: 420)
         .safeAreaInset(edge: .top) {
-            if let notice = model.notice {
+            if let notice = model.notice ?? model.selected?.notice {
                 Label(notice, systemImage: "info.circle")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
