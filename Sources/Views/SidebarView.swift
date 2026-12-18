@@ -29,8 +29,10 @@ struct SidebarView: View {
             presenting: discarding
         ) { course in
             Button("Supprimer", role: .destructive) { model.delete(course) }
-        } message: { _ in
-            Text("L'audio, la transcription et la note de ce cours seront effacés de l'app. Les fichiers déjà exportés restent.")
+        } message: { course in
+            let title = course.title.isEmpty ? "Sans titre" : course.title
+            let date = course.session.date.formatted(date: .abbreviated, time: .shortened)
+            Text("\(title), \(date). L'audio, la transcription et la note de ce cours seront effacés de l'app. Les fichiers déjà exportés restent.")
         }
     }
 
@@ -63,7 +65,8 @@ private struct CourseRow: View {
                         Text(course.subject)
                         Text("·")
                     }
-                    state
+                    // Une matière longue se coupe avant l'état.
+                    state.layoutPriority(1)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -90,7 +93,9 @@ private struct CourseRow: View {
         case .queued: Text("En attente")
         case .transcribing: Text("Transcription")
         case .summarizing(let part, let total): Text("partie \(part) sur \(total)")
-        case .failed: Text("À reprendre")
+        case .failed:
+            let date = course.session.date.formatted(date: .abbreviated, time: .shortened)
+            Text(date).accessibilityLabel("À reprendre, \(date)")
         case .note: Text(course.session.date.formatted(date: .abbreviated, time: .omitted))
         }
     }
@@ -101,6 +106,10 @@ private struct Elapsed: View {
     let recorder: Recorder
 
     var body: some View {
-        Text(RecordingView.clock(recorder.elapsed)).monospacedDigit()
+        if recorder.isSilent {
+            Text("Aucun son capté").foregroundStyle(.orange)
+        } else {
+            Text(RecordingView.clock(recorder.elapsed)).monospacedDigit()
+        }
     }
 }

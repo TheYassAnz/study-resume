@@ -633,6 +633,21 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(old.phase == .note && live.phase == .recording && model.selection == old.id)
     }
 
+    @Test func notificationCliqueeAvantLeModele() async throws {
+        let model = makeModel()
+        let course = try await recorded(model)
+        model.selection = nil
+        let delegate = AppDelegate()
+        delegate.open(course.id)
+        delegate.model = model
+        #expect(model.selection == course.id)
+        // Une seule fois, et jamais vers un cours supprimé.
+        model.selection = nil
+        delegate.model = model
+        delegate.open(UUID())
+        #expect(model.selection == nil)
+    }
+
     @Test func microDebranchePendantLaLecture() async throws {
         let model = makeModel()
         let old = try await recorded(model)

@@ -42,8 +42,16 @@ struct StudyResumeApp: App {
 /// Quitter pendant un cours demande d'abord : l'enregistrement ne peut pas être refait.
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var model: AppModel? {
-        didSet { model?.onFinish = { [weak self] in self?.notify($0) } }
+        didSet {
+            model?.onFinish = { [weak self] in self?.notify($0) }
+            if let requested { open(requested) }
+        }
     }
+    /// Cours d'une notification cliquée avant que `model` soit prêt.
+    private var requested: UUID?
+
+    /// Gardée par SwiftUI même réduite, masquée ou fermée ; son identifiant est celui de la scène.
+    private var mainWindow: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == "main" } }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         guard !StudyResumeApp.isRunningTests else { return }
@@ -51,7 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func notify(_ course: Course) {
-        if model?.selection == course.id && NSApp.isActive { return }
+        // `isVisible` est faux pour une fenêtre réduite dans le Dock.
+        if model?.selection == course.id && NSApp.isActive && mainWindow?.isVisible == true { return }
         let body: String
         switch course.phase {
         case .note: body = "Le résumé est prêt."
@@ -71,6 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    func open(_ id: UUID) {
+        guard let model else {
+            requested = id
+            return
+        }
+        requested = nil
+        if model.courses.contains(where: { $0.id == id }) { model.selection = id }
+    }
+
     // Sans `.banner`, macOS n'affiche rien quand l'app est devant.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
@@ -81,9 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) async {
         let id = UUID(uuidString: response.notification.request.identifier)
         await MainActor.run {
-            if let model, let id, model.courses.contains(where: { $0.id == id }) { model.selection = id }
+            if let id { open(id) }
             NSApp.activate()
-            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            if mainWindow?.isMiniaturized == true { mainWindow?.deminiaturize(nil) }
+            mainWindow?.makeKeyAndOrderFront(nil)
         }
     }
 
