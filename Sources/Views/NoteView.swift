@@ -78,9 +78,9 @@ struct NoteView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
         panel.nameFieldStringValue = Note.fileBaseName(date: session.date, title: model.title) + ".md"
-        // Le dossier du vault la première fois seulement ; ensuite le dernier dossier choisi.
+        // Documents la première fois ; ensuite le dernier dossier choisi.
         panel.directoryURL = UserDefaults.standard.string(forKey: Self.folderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? Exporter.defaultFolder
+            ?? URL.documentsDirectory
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Exporter.write(note: model.noteText, transcript: model.transcript, to: url)

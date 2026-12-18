@@ -47,7 +47,7 @@ Un service à la fois : Apple (sur ce Mac, rien à régler), Ollama, LM Studio, 
 - L'audio ne quitte jamais le Mac. Il n'est supprimé qu'après un export réussi.
 - Après un export, la copie de l'app (transcription, note) est effacée au lancement suivant ou au prochain « Nouveau cours » : les fichiers exportés (note et transcription) deviennent la seule copie.
 - Une note modifiée après l'export, ou résumée de nouveau avec « Refaire », revient dans « Cours à reprendre » jusqu'au prochain export.
-- L'export s'ouvre d'abord sur `~/DEV/PERSO/secondBrain/00-Inbox/Claude` ; tu peux choisir un autre dossier (il est retenu après un export réussi).
+- L'export s'ouvre d'abord sur Documents ; tu peux choisir un autre dossier (il est retenu après un export réussi).
 
 ## Mesuré sur un cours long
 
@@ -65,7 +65,7 @@ Toutes les parties sont dans la note, dans l'ordre, aucune « Partie non résum�
 - Un seul cours à la fois ; macOS uniquement ; français uniquement.
 - La qualité du résumé dépend du service ; le modèle d'Apple est plus bref et peut mal reprendre des termes techniques mal transcrits.
 - Fermer le capot pendant un enregistrement n'a pas été vérifié sur le vrai matériel.
-- Les tests n'appellent aucun service en ligne et n'écrivent jamais dans le vault.
+- Les tests n'appellent aucun service en ligne et n'écrivent jamais dans tes dossiers.
 
 ## Accord de l'enseignant
 

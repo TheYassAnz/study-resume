@@ -113,7 +113,7 @@ Ce que le prof signale pour l'examen ne dépend pas du modèle, qui l'a oublié 
 
 ## Note exportée
 
-Elle suit le modèle `Note-de-cours` du vault, avec une section Résumé en plus.
+Elle suit un modèle de note de cours, avec une section Résumé en plus.
 
 ```markdown
 ---
@@ -155,7 +155,7 @@ Architecture logicielle
 
 - La section « Signalé pour l'examen » n'apparaît que s'il y a au moins une phrase.
 - Deux fichiers : `2026-12-17 Les microservices.md` et `2026-12-17 Les microservices - transcription.md`.
-- La fenêtre d'enregistrement de macOS s'ouvre sur `~/DEV/PERSO/secondBrain/00-Inbox/Claude/`, puis retient le dernier dossier choisi. Les décisions du vault réservent ce dossier aux textes écrits par une IA. [C]
+- La fenêtre d'enregistrement de macOS s'ouvre sur Documents, puis retient le dernier dossier choisi. [C]
 - Aucun fichier existant n'est remplacé sans confirmation, transcription comprise.
 
 ## Hors périmètre
