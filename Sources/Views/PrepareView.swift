@@ -45,7 +45,7 @@ struct PrepareView: View {
                             }
                             Spacer()
                             Button("Reprendre") { Task { await model.resume(s) } }
-                                .disabled(service?.canStart == false)
+                                .disabled(service?.canStart == false && settings.contains(s.serviceID))
                             Button("Supprimer…") { discarding = s }
                         }
                     }

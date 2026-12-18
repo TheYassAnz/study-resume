@@ -38,7 +38,7 @@ struct ProcessingView: View {
         }
         .padding(32)
         .frame(maxWidth: 420)
-        .onAppear { service = model.serviceID }
+        .onAppear { service = settings.contains(model.serviceID) ? model.serviceID : .apple }
     }
 
     private func step(_ title: String, done: Bool, current: Bool) -> some View {

@@ -37,6 +37,8 @@ Relance `xcodegen generate` après chaque fichier ajouté.
 
 Un service à la fois : Apple (sur ce Mac, rien à régler), Ollama, LM Studio, NVIDIA NIM, OpenAI, ou « Autre » (tout service compatible OpenAI). Pour chacun : adresse, modèle (le bouton « Vérifier » liste les modèles disponibles) et, si besoin, la clé.
 
+Tu peux ajouter tes propres configurations avec le bouton `+` sous la liste (par exemple plusieurs modèles LM Studio), à partir d'un modèle ou d'une configuration vide. Rien n'est gardé tant que tu n'as pas cliqué sur « Enregistrer » ; « Annuler » revient aux valeurs enregistrées. Le bouton `−` supprime une configuration ajoutée, avec son adresse, son modèle et sa clé API (effacée du Trousseau). Un cours en pause qui utilisait une configuration supprimée se reprend avec un autre service.
+
 - `https://` est obligatoire, sauf `http://` vers ce Mac ou le réseau local.
 - Avec un service autre qu'Apple sur Internet, **le texte du cours (pas l'audio) quitte le Mac** : l'écran Préparer l'indique avant l'enregistrement.
 - Les clés sont stockées dans le Trousseau macOS, jamais dans un fichier ni un journal.
