@@ -53,8 +53,8 @@ struct NoteView: View {
             TextField("Matière", text: $model.subject)
             TextField("Titre", text: $model.title)
             Menu("Refaire le résumé avec…") {
-                ForEach(ServiceID.allCases, id: \.self) { id in
-                    Button(id.label) { redoTarget = id }
+                ForEach(settings.ids, id: \.self) { id in
+                    Button(settings.label(of: id)) { redoTarget = id }
                         .disabled(!settings.readiness(of: id).canStart)
                 }
             }
@@ -66,7 +66,7 @@ struct NoteView: View {
         .formStyle(.grouped)
     }
 
-    private var redoTitle: String { "Refaire le résumé avec \(redoTarget?.label ?? "") ?" }
+    private var redoTitle: String { "Refaire le résumé avec \(redoTarget.map(settings.label(of:)) ?? "") ?" }
 
     private func redoMessage(for id: ServiceID) -> String {
         let where_ = settings.readiness(of: id).message

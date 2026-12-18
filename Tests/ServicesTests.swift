@@ -36,7 +36,7 @@ import Foundation
     @Test func trousseau() throws {
         let k = Keychain(service: "local.studyresume.tests.\(UUID())")
         // Nettoyage même si une attente échoue.
-        defer { for id in ServiceID.allCases { try? k.setKey(nil, for: id) } }
+        defer { for id in ServiceID.builtIns { try? k.setKey(nil, for: id) } }
         #expect(k.key(for: .openAI) == nil)
         try k.setKey("a", for: .openAI); try k.setKey("b", for: .openAI)
         #expect(k.key(for: .openAI) == "b" && k.key(for: .nim) == nil)
@@ -47,7 +47,7 @@ import Foundation
     @Test func trousseauRecreeLEntree() throws {
         let service = "local.studyresume.tests.\(UUID())"
         let k = Keychain(service: service)
-        defer { for id in ServiceID.allCases { try? k.setKey(nil, for: id) } }
+        defer { for id in ServiceID.builtIns { try? k.setKey(nil, for: id) } }
         let base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: ServiceID.openAI.rawValue]
         var pre = base
         pre[kSecValueData] = Data("a".utf8); pre[kSecAttrComment] = "prépositionné"
@@ -91,6 +91,106 @@ import Foundation
         let engine = try #require(try s.engine(for: .lmStudio, keychain: k) as? OpenAICompatibleEngine)
         #expect(engine.baseURL.absoluteString == "http://localhost:1234/v1" && engine.model == "qwen" && engine.key == "secret")
         #expect(engine.session.configuration.timeoutIntervalForRequest == 600)
+    }
+
+    /// Réglages et trousseau jetables ; `done()` nettoie (à appeler en defer).
+    private struct Fixture {
+        let name = UUID().uuidString
+        let d: UserDefaults
+        let s: ServiceSettings
+        let k = Keychain(service: "local.studyresume.tests.\(UUID())")
+        init() { d = UserDefaults(suiteName: name)!; s = ServiceSettings(defaults: d) }
+        func done() {
+            for id in ServiceID.builtIns + s.ids { try? k.setKey(nil, for: id) }
+            d.removePersistentDomain(forName: name)
+        }
+    }
+
+    @Test func identifiantCompatible() throws {
+        #expect(try JSONDecoder().decode(ServiceID.self, from: Data(#""lmStudio""#.utf8)) == .lmStudio)
+        #expect(String(decoding: try JSONEncoder().encode(ServiceID(rawValue: "custom.x")), as: UTF8.self) == #""custom.x""#)
+        #expect(ServiceID.builtIns == [.apple, .ollama, .lmStudio, .nim, .openAI, .other])
+        #expect(!ServiceID.newCustom().isBuiltIn && ServiceID.newCustom().rawValue.hasPrefix("custom."))
+    }
+
+    @Test func configPersoAjouteeEtConservee() throws {
+        let f = Fixture(); defer { f.done() }
+        let id = try f.s.save(ServiceDraft(name: " LM Studio · Qwen ", address: "http://localhost:1234/v1/", model: " qwen ", key: ""), for: nil, keychain: f.k)
+        let reread = ServiceSettings(defaults: f.d)
+        #expect(reread.ids == ServiceID.builtIns + [id])
+        #expect(reread.label(of: id) == "LM Studio · Qwen")
+        #expect(reread[id] == ServiceConfig(baseURL: "http://localhost:1234/v1", model: "qwen"))
+        #expect(reread.draft(for: id) == ServiceDraft(name: "LM Studio · Qwen", address: "http://localhost:1234/v1", model: "qwen", key: ""))
+    }
+
+    @Test func problemesDuBrouillon() throws {
+        let f = Fixture(); defer { f.done() }
+        let s = f.s
+        let ok = ServiceDraft(name: "Mistral", address: "https://api.mistral.ai/v1", model: "m", key: "")
+        #expect(s.problem(with: ok, for: nil) == nil)
+        var d1 = ok; d1.name = "  "
+        #expect(s.problem(with: d1, for: nil) == "Donne un nom à cette configuration.")
+        d1.name = " lm studio "
+        #expect(s.problem(with: d1, for: nil) == "Ce nom est déjà utilisé.")
+        let id = try s.save(ok, for: nil, keychain: f.k)
+        #expect(s.problem(with: ok, for: nil) == "Ce nom est déjà utilisé.")
+        #expect(s.problem(with: ok, for: id) == nil)           // garder son propre nom
+        var d2 = ok; d2.address = "ftp://x"
+        #expect(s.problem(with: d2, for: id) == EngineError.invalidAddress.errorDescription)
+        var d3 = ok; d3.model = " "
+        #expect(s.problem(with: d3, for: id) == "Choisis un modèle.")
+        var d4 = ok; d4.name = ""
+        #expect(s.problem(with: d4, for: .nim) == nil)          // le nom d'une entrée fixe est ignoré
+    }
+
+    @Test func enregistrementRefuseSansToucher() {
+        let f = Fixture(); defer { f.done() }
+        let bad = ServiceDraft(name: "X", address: "pas une adresse", model: "m", key: "sk")
+        #expect(throws: (any Error).self) { try f.s.save(bad, for: nil, keychain: f.k) }
+        #expect(throws: (any Error).self) { try f.s.save(bad, for: .ollama, keychain: f.k) }
+        #expect(f.s.ids == ServiceID.builtIns)
+        #expect(f.s[.ollama] == ServiceID.ollama.defaultConfig)
+        #expect(f.k.key(for: .ollama) == nil)
+    }
+
+    @Test func cleEnregistreeAvecLaConfig() throws {
+        let f = Fixture(); defer { f.done() }
+        let id = try f.s.save(ServiceDraft(name: "A", address: "https://a.example/v1", model: "m", key: "sk"), for: nil, keychain: f.k)
+        #expect(f.k.key(for: id) == "sk")
+        try f.s.save(ServiceDraft(name: "A", address: "https://a.example/v1", model: "m2", key: ""), for: id, keychain: f.k)
+        #expect(f.k.key(for: id) == "sk" && f.s[id].model == "m2")
+    }
+
+    @Test func suppressionConfigPerso() throws {
+        let f = Fixture(); defer { f.done() }
+        let s = f.s, k = f.k
+        let id = try s.save(ServiceDraft(name: "A", address: "https://a.example/v1", model: "m", key: "sk"), for: nil, keychain: k)
+        s.selected = id
+        try s.removeCustom(id, keychain: k)
+        #expect(s.ids == ServiceID.builtIns && !s.contains(id) && s.selected == .apple)
+        #expect(k.key(for: id) == nil)
+        #expect(!ServiceSettings(defaults: f.d).contains(id))
+        #expect(s.readiness(of: id) == .incomplete("Cette configuration a été supprimée. Choisis un autre service."))
+        #expect(throws: (any Error).self) { try s.engine(for: id, keychain: k) }
+        try s.removeCustom(.ollama, keychain: k)                // sans effet sur une entrée fixe
+        #expect(s.ids == ServiceID.builtIns)
+    }
+
+    @Test func selectionInconnueRevientAApple() {
+        let f = Fixture(); defer { f.done() }
+        f.d.set("custom.disparu", forKey: "selected")
+        #expect(ServiceSettings(defaults: f.d).selected == .apple)
+    }
+
+    @Test func brouillonDepuisModele() throws {
+        let f = Fixture(); defer { f.done() }
+        let s = f.s
+        #expect(s.draft(from: .lmStudio) == ServiceDraft(name: "LM Studio 2", address: "http://localhost:1234/v1", model: "", key: ""))
+        #expect(s.draft(from: .other).name == "Nouvelle configuration")
+        try s.save(ServiceDraft(name: "LM Studio 2", address: "http://localhost:1234/v1", model: "m", key: ""), for: nil, keychain: f.k)
+        try s.save(ServiceDraft(name: "Nouvelle configuration", address: "https://a.example/v1", model: "m", key: ""), for: nil, keychain: f.k)
+        #expect(s.draft(from: .lmStudio).name == "LM Studio 3")
+        #expect(s.draft(from: .other).name == "Nouvelle configuration 2")
     }
 
     @Test func descriptionsEnFrancais() {

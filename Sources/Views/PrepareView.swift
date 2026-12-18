@@ -18,7 +18,7 @@ struct PrepareView: View {
                     ForEach(microphones) { Text($0.name).tag(String?.some($0.id)) }
                 }
                 Picker("Résumé", selection: $settings.selected) {
-                    ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(settings.ids, id: \.self) { Text(settings.label(of: $0)).tag($0) }
                 }
                 ServiceMessage(readiness: readiness)
                 // L'enregistrement reste possible : le résumé pourra se faire plus tard, ou avec un autre service.

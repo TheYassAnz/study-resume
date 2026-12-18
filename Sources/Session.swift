@@ -1,7 +1,19 @@
 import Foundation
 
-nonisolated enum ServiceID: String, Codable, CaseIterable, Sendable {
-    case apple, ollama, lmStudio, nim, openAI, other
+nonisolated struct ServiceID: RawRepresentable, Hashable, Codable, Sendable {
+    let rawValue: String
+    init(rawValue: String) { self.rawValue = rawValue }
+
+    static let apple = ServiceID(rawValue: "apple")
+    static let ollama = ServiceID(rawValue: "ollama")
+    static let lmStudio = ServiceID(rawValue: "lmStudio")
+    static let nim = ServiceID(rawValue: "nim")
+    static let openAI = ServiceID(rawValue: "openAI")
+    static let other = ServiceID(rawValue: "other")
+    static let builtIns: [ServiceID] = [.apple, .ollama, .lmStudio, .nim, .openAI, .other]
+
+    var isBuiltIn: Bool { Self.builtIns.contains(self) }
+    static func newCustom() -> ServiceID { ServiceID(rawValue: "custom." + UUID().uuidString) }
 }
 
 nonisolated enum PartResult: Codable, Equatable, Sendable {

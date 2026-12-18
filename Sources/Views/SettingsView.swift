@@ -6,7 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            List(ServiceID.allCases, id: \.self, selection: $shown) { Text($0.label) }
+            List(settings.ids, id: \.self, selection: $shown) { Text(settings.label(of: $0)) }
                 .listStyle(.sidebar)
                 .frame(width: 190)
             Divider()

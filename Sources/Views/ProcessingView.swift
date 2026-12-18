@@ -11,7 +11,7 @@ struct ProcessingView: View {
                 let readiness = settings.readiness(of: service)
                 Label(message, systemImage: "exclamationmark.triangle")
                 Picker("Résumé", selection: $service) {
-                    ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(settings.ids, id: \.self) { Text(settings.label(of: $0)).tag($0) }
                 }
                 ServiceMessage(readiness: readiness)
                 HStack {

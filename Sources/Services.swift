@@ -7,14 +7,14 @@ nonisolated struct ServiceConfig: Codable, Equatable, Sendable {
 }
 
 extension ServiceID {
-    nonisolated var label: String {
+    nonisolated var builtInLabel: String {
         switch self {
         case .apple: "Apple (sur ce Mac)"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
         case .nim: "NVIDIA NIM"
         case .openAI: "OpenAI"
-        case .other: "Autre"
+        default: "Autre"
         }
     }
 
@@ -24,7 +24,7 @@ extension ServiceID {
         case .lmStudio: "http://localhost:1234/v1"
         case .nim: "https://integrate.api.nvidia.com/v1"
         case .openAI: "https://api.openai.com/v1"
-        case .apple, .other: ""
+        default: ""
         }
         return ServiceConfig(baseURL: url, model: "")
     }
@@ -62,19 +62,101 @@ nonisolated enum ServiceAddress {
     }
 }
 
+nonisolated struct CustomService: Codable, Equatable, Sendable {
+    let id: ServiceID
+    var name: String
+}
+
+/// Ce que l'utilisateur édite avant d'enregistrer. `key` vide = garder la clé enregistrée.
+nonisolated struct ServiceDraft: Equatable, Sendable {
+    var name: String
+    var address: String
+    var model: String
+    var key: String
+}
+
 @Observable final class ServiceSettings {
     private let defaults: UserDefaults
     private var configs: [ServiceID: ServiceConfig]
+    private var customs: [CustomService]
 
     var selected: ServiceID { didSet { defaults.set(selected.rawValue, forKey: "selected") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        selected = defaults.string(forKey: "selected").flatMap(ServiceID.init(rawValue:)) ?? .apple
-        configs = Dictionary(uniqueKeysWithValues: ServiceID.allCases.map { id in
+        let customs = defaults.data(forKey: "customServices")
+            .flatMap { try? JSONDecoder().decode([CustomService].self, from: $0) } ?? []
+        self.customs = customs
+        let known = ServiceID.builtIns + customs.map(\.id)
+        let saved = defaults.string(forKey: "selected").map(ServiceID.init(rawValue:))
+        selected = saved.flatMap { known.contains($0) ? $0 : nil } ?? .apple
+        configs = Dictionary(uniqueKeysWithValues: known.map { id in
             (id, defaults.data(forKey: "config." + id.rawValue)
                 .flatMap { try? JSONDecoder().decode(ServiceConfig.self, from: $0) } ?? id.defaultConfig)
         })
+    }
+
+    var ids: [ServiceID] { ServiceID.builtIns + customs.map(\.id) }
+
+    func contains(_ id: ServiceID) -> Bool { id.isBuiltIn || customs.contains { $0.id == id } }
+
+    func label(of id: ServiceID) -> String {
+        if id.isBuiltIn { return id.builtInLabel }
+        return customs.first { $0.id == id }?.name ?? "Configuration supprimée"
+    }
+
+    func draft(for id: ServiceID) -> ServiceDraft {
+        let c = self[id]
+        return ServiceDraft(name: label(of: id), address: c.baseURL, model: c.model, key: "")
+    }
+
+    func draft(from template: ServiceID) -> ServiceDraft {
+        let base = template == .other ? "Nouvelle configuration" : label(of: template)
+        let taken = Set(ids.map { label(of: $0).lowercased() })
+        var name = base
+        var n = 2
+        while taken.contains(name.lowercased()) { name = "\(base) \(n)"; n += 1 }
+        return ServiceDraft(name: name, address: template.defaultConfig.baseURL, model: "", key: "")
+    }
+
+    func problem(with draft: ServiceDraft, for id: ServiceID?) -> String? {
+        if id.map({ !$0.isBuiltIn }) ?? true {
+            let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty { return "Donne un nom à cette configuration." }
+            if ids.contains(where: { $0 != id && label(of: $0).caseInsensitiveCompare(name) == .orderedSame }) {
+                return "Ce nom est déjà utilisé."
+            }
+        }
+        if (try? ServiceAddress.validate(draft.address)) == nil { return EngineError.invalidAddress.errorDescription }
+        if draft.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Choisis un modèle." }
+        return nil
+    }
+
+    /// Écrit la clé d'abord : si le trousseau échoue, rien d'autre n'est modifié.
+    @discardableResult
+    func save(_ draft: ServiceDraft, for id: ServiceID?, keychain: Keychain = Keychain()) throws -> ServiceID {
+        if let problem = problem(with: draft, for: id) { throw EngineError.unavailable(problem) }
+        let url = try ServiceAddress.validate(draft.address)
+        let target = id ?? .newCustom()
+        if !draft.key.isEmpty { try keychain.setKey(draft.key, for: target) }
+        self[target] = ServiceConfig(baseURL: url.absoluteString, model: draft.model.trimmingCharacters(in: .whitespacesAndNewlines))
+        if !target.isBuiltIn {
+            let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let i = customs.firstIndex(where: { $0.id == target }) { customs[i].name = name }
+            else { customs.append(CustomService(id: target, name: name)) }
+            defaults.set(try? JSONEncoder().encode(customs), forKey: "customServices")
+        }
+        return target
+    }
+
+    func removeCustom(_ id: ServiceID, keychain: Keychain = Keychain()) throws {
+        guard !id.isBuiltIn else { return }
+        try keychain.setKey(nil, for: id)
+        configs[id] = nil
+        defaults.removeObject(forKey: "config." + id.rawValue)
+        customs.removeAll { $0.id == id }
+        defaults.set(try? JSONEncoder().encode(customs), forKey: "customServices")
+        if selected == id { selected = .apple }
     }
 
     subscript(id: ServiceID) -> ServiceConfig {
@@ -160,9 +242,14 @@ nonisolated enum ServiceReadiness: Equatable {
 }
 
 extension ServiceSettings {
-    func readiness(of id: ServiceID) -> ServiceReadiness { ServiceReadiness(id, self[id]) }
+    private static let removedMessage = "Cette configuration a été supprimée. Choisis un autre service."
+
+    func readiness(of id: ServiceID) -> ServiceReadiness {
+        contains(id) ? ServiceReadiness(id, self[id]) : .incomplete(Self.removedMessage)
+    }
 
     func engine(for id: ServiceID, keychain: Keychain = Keychain()) throws -> any SummaryEngine {
+        guard contains(id) else { throw EngineError.unavailable(Self.removedMessage) }
         guard id != .apple else { return AppleEngine() }
         let config = self[id]
         let url = try ServiceAddress.validate(config.baseURL)
