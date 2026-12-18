@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var target: ServiceID?
     @State private var askingSwitch = false
     @State private var removing = false
+    @State private var previous: ServiceID?
+    @State private var verification: Task<Void, Never>?
 
     private var editedID: ServiceID? { creating ? nil : shown }
     private var hasChanges: Bool { creating || (shown.map { draft != settings.draft(for: $0) } ?? false) }
@@ -37,6 +39,8 @@ struct SettingsView: View {
             }
         }
         .frame(width: 680, height: 440)
+        // Pas dans `init` : évite de lire le trousseau à chaque recréation de la vue.
+        .onAppear { select(.apple) }
         .confirmationDialog("Enregistrer les modifications ?", isPresented: $askingSwitch) {
             if problem == nil {
                 Button("Enregistrer") { if save(), let target { select(target) } }
@@ -110,7 +114,7 @@ struct SettingsView: View {
             }
             Section {
                 HStack {
-                    Button("Vérifier") { Task { await verify() } }
+                    Button("Vérifier") { verification = Task { await verify() } }
                         .disabled(validAddress == nil || checking)
                     if checking { ProgressView().controlSize(.small) }
                     if let check { Text(check).foregroundStyle(.secondary) }
@@ -142,16 +146,19 @@ struct SettingsView: View {
         creating = false
         draft = settings.draft(for: id)
         hasKey = Keychain().key(for: id) != nil
-        status = nil; check = nil; models = []
+        resetCheck()
     }
 
     private func startCreating(from template: ServiceID) {
         previous = shown
         shown = nil; creating = true; draft = settings.draft(from: template); hasKey = false
-        status = nil; check = nil; models = []
+        resetCheck()
     }
 
-    @State private var previous: ServiceID?
+    private func resetCheck() {
+        verification?.cancel(); verification = nil
+        status = nil; check = nil; models = []; checking = false
+    }
 
     private func cancel() {
         if creating { select(previous ?? .apple) } else if let shown { select(shown) }
@@ -195,13 +202,16 @@ struct SettingsView: View {
     private func verify() async {
         guard let url = validAddress else { return }
         checking = true
-        defer { checking = false }
+        defer { if !Task.isCancelled { checking = false } }
         let key = draft.key.isEmpty ? editedID.flatMap { Keychain().key(for: $0) } : draft.key
         let engine = OpenAICompatibleEngine(baseURL: url, model: draft.model, key: key, session: OpenAICompatibleEngine.urlSession)
         do {
-            models = try await engine.models()
+            let found = try await engine.models()
+            guard !Task.isCancelled else { return }
+            models = found
             check = "Service joignable"
         } catch {
+            guard !Task.isCancelled else { return }
             check = (error as? EngineError)?.errorDescription ?? "Vérification impossible."
         }
     }
