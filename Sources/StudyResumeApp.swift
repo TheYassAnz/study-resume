@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let model, model.recording != nil else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Un cours est en cours d'enregistrement."
-        alert.informativeText = "Si tu arrêtes, ce qui a été enregistré est gardé dans « Cours à reprendre »."
+        alert.informativeText = "Si tu arrêtes, ce qui a été enregistré est gardé dans « À reprendre »."
         alert.addButton(withTitle: "Continuer l'enregistrement")
         alert.addButton(withTitle: "Arrêter et quitter")
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
@@ -64,35 +64,42 @@ private struct ContentView: View {
     let recorder: Recorder
 
     var body: some View {
-        Group {
-            if let course = model.selected {
-                Group {
-                    switch course.phase {
-                    case .recording: RecordingView(model: model, course: course, recorder: recorder, settings: settings)
-                    case .queued, .transcribing, .summarizing, .failed: ProcessingView(model: model, course: course, settings: settings)
-                    case .note: NoteView(model: model, course: course, settings: settings)
+        NavigationSplitView {
+            SidebarView(model: model, recorder: recorder)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+        } detail: {
+            detail
+                .safeAreaInset(edge: .top) {
+                    // Les deux ensemble : un message de l'app ne doit pas cacher qu'une correction n'est pas enregistrée.
+                    let notices = [model.notice, model.selected?.notice].compactMap { $0 }
+                    if !notices.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(notices, id: \.self) { notice in
+                                Label(notice, systemImage: "info.circle")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .background(.yellow.opacity(0.2))
+                            }
+                        }
                     }
                 }
-                // Sans cela, l'aperçu, le service choisi et les confirmations d'un cours resteraient affichés sur le suivant.
-                .id(course.id)
-            } else {
-                PrepareView(model: model, settings: settings)
-            }
         }
-        .frame(minWidth: 480, minHeight: 420)
-        .safeAreaInset(edge: .top) {
-            // Les deux ensemble : un message de l'app ne doit pas cacher qu'une correction n'est pas enregistrée.
-            let notices = [model.notice, model.selected?.notice].compactMap { $0 }
-            if !notices.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(notices, id: \.self) { notice in
-                        Label(notice, systemImage: "info.circle")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(.yellow.opacity(0.2))
-                    }
+        .frame(minWidth: 760, minHeight: 420)
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let course = model.selected {
+            Group {
+                switch course.phase {
+                case .recording: RecordingView(model: model, course: course, recorder: recorder, settings: settings)
+                case .queued, .transcribing, .summarizing, .failed: ProcessingView(model: model, course: course, settings: settings)
+                case .note: NoteView(model: model, course: course, settings: settings)
                 }
             }
+            // Sans cela, l'aperçu, le service choisi et les confirmations d'un cours resteraient affichés sur le suivant.
+            .id(course.id)
+        } else {
+            PrepareView(model: model, settings: settings)
         }
     }
 }

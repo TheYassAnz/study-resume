@@ -54,7 +54,6 @@ struct NoteView: View {
                 }
             }
             Button("Exporter en markdown…") { export() }
-            Button("Nouveau cours") { model.selection = nil }
         }
         .formStyle(.grouped)
     }

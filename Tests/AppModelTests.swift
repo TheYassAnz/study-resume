@@ -344,6 +344,16 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(try model.courses.isEmpty && store.all().isEmpty)
     }
 
+    @Test func uneCorrectionTardiveNeRecreePasUnCoursSupprime() async throws {
+        let model = makeModel()
+        let course = try await recorded(model)
+        model.delete(course)
+        // Un champ encore en édition peut valider son texte quand la vue disparaît.
+        course.title = "Tardif"
+        course.noteText += "\nTardif"
+        #expect(try store.all().isEmpty)
+    }
+
     @Test func disqueQuiRefuse() async throws {
         let model = makeModel()
         await model.start()

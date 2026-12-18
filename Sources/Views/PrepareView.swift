@@ -5,7 +5,6 @@ struct PrepareView: View {
     @Bindable var model: AppModel
     @Bindable var settings: ServiceSettings
     @State private var microphones: [Microphone] = []
-    @State private var discarding: Course?
 
     var body: some View {
         let readiness = settings.readiness(of: settings.selected)
@@ -33,44 +32,11 @@ struct PrepareView: View {
                     Text("Un enregistrement est déjà en cours.").foregroundStyle(.secondary)
                 }
             }
-            if !model.courses.isEmpty {
-                Section("Cours à reprendre") {
-                    ForEach(model.courses) { course in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(course.title.isEmpty ? "Sans titre" : course.title)
-                                Text(
-                                    [course.subject, course.session.date.formatted(date: .abbreviated, time: .shortened)]
-                                        .filter { !$0.isEmpty }.joined(separator: " · ")
-                                )
-                                .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Ouvrir") { model.selection = course.id }
-                            Button("Supprimer…") { discarding = course }
-                                .disabled(!model.canDelete(course))
-                        }
-                    }
-                }
-            }
         }
         .formStyle(.grouped)
         .toolbar {
             SettingsLink { Label("Réglages", systemImage: "gearshape") }
                 .accessibilityLabel("Réglages")
-        }
-        .confirmationDialog(
-            "Supprimer ce cours ?",
-            isPresented: Binding {
-                discarding != nil
-            } set: {
-                if !$0 { discarding = nil }
-            },
-            presenting: discarding
-        ) { course in
-            Button("Supprimer", role: .destructive) { model.delete(course) }
-        } message: { _ in
-            Text("L'audio, la transcription et la note de ce cours seront effacés.")
         }
         .onAppear { microphones = Recorder.microphones() }
         .onReceive(

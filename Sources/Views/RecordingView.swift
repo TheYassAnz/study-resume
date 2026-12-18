@@ -45,7 +45,6 @@ struct RecordingView: View {
                     Text("L'enregistrement ne pourra pas reprendre.")
                 }
             ServiceMessage(readiness: settings.readiness(of: course.session.serviceID))
-            Button("Nouveau cours") { model.selection = nil }
         }
         .padding(32)
     }

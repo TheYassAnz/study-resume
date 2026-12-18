@@ -38,7 +38,6 @@ struct ProcessingView: View {
                 }
                 ServiceMessage(readiness: settings.readiness(of: course.session.serviceID))
             }
-            Button("Nouveau cours") { model.selection = nil }
         }
         .padding(32)
         .frame(maxWidth: 420)
