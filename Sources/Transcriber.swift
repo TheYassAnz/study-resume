@@ -2,11 +2,12 @@ import AVFoundation
 import Speech
 
 nonisolated enum TranscriberError: LocalizedError {
-    case noSpeech, unavailable
+    case noSpeech, unavailable, noAudio
 
     var errorDescription: String? {
         switch self {
         case .noSpeech: "Aucune parole détectée. L'audio est conservé."
+        case .noAudio: "Aucun audio n'a été enregistré pour ce cours."
         case .unavailable: "La transcription en français n'est pas disponible sur ce Mac, ou ses ressources n'ont pas pu être installées."
         }
     }
@@ -14,6 +15,7 @@ nonisolated enum TranscriberError: LocalizedError {
 
 nonisolated enum Transcriber {
     static func transcribe(_ url: URL) async throws -> String {
+        guard FileManager.default.fileExists(atPath: url.path) else { throw TranscriberError.noAudio }
         let file = try AVAudioFile(forReading: url)
         let transcriber = SpeechTranscriber(locale: Locale(identifier: "fr_FR"), preset: .transcription)
         do {

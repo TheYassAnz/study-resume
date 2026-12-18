@@ -18,7 +18,8 @@ nonisolated struct AppleEngine: SummaryEngine {
         if let text = Self.unavailability { throw EngineError.unavailable(text) }
         let session = LanguageModelSession(model: .default, instructions: SummaryPrompt.instructions)
         do {
-            return try await session.respond(to: SummaryPrompt.message(for: part), options: GenerationOptions(maximumResponseTokens: 2_500)).content
+            // Sans `maximumResponseTokens` : atteint, il coupe la réponse sans erreur ; sans lui, un dépassement lève contextSizeExceeded.
+            return try await session.respond(to: SummaryPrompt.message(for: part)).content
         } catch let error as LanguageModelError {
             switch error {
             case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: throw EngineError.refused

@@ -29,7 +29,7 @@ Relance `xcodegen generate` après chaque fichier ajouté.
 ## Utilisation
 
 1. **Préparer** : matière, titre, micro, service de résumé. L'écran dit si le texte reste sur le Mac ou s'il sera envoyé à un serveur. Les cours non terminés sont proposés ici : « Reprendre ».
-2. **Enregistrer** : compteur, niveau sonore, alerte si le micro est silencieux ou déconnecté. En cas d'interruption, ce qui a été capté est gardé et traité.
+2. **Enregistrer** : compteur, niveau sonore, alerte si le micro est silencieux ou déconnecté. L'alerte s'entend aussi hors de la fenêtre : un son, et l'icône du Dock rebondit. En cas d'interruption, ce qui a été capté est gardé et traité. « Arrêter et résumer » demande confirmation. Quitter l'app pendant un enregistrement demande d'abord : « Arrêter et quitter » garde ce qui a été capté dans « Cours à reprendre ».
 3. **Traitement** : transcription, puis résumé partie par partie (8 000 caractères au plus). Une partie qu'un service refuse est gardée telle quelle, marquée « Partie non résumée ». En cas d'échec, on peut réessayer, ou changer de service.
 4. **Note** : relecture et modification, aperçu, « Refaire » avec un autre service, export en markdown. La note contient les résumés, les concepts clés, les questions ouvertes et une section « Signalé pour l'examen » (phrases où l'enseignant dit « examen », « partiel », « à retenir »…).
 
@@ -45,7 +45,9 @@ Un service à la fois : Apple (sur ce Mac, rien à régler), Ollama, LM Studio, 
 
 - `~/Library/Application Support/StudyResume/<id>/` : audio (`audio.caf`), transcription, parties résumées, note.
 - L'audio ne quitte jamais le Mac. Il n'est supprimé qu'après un export réussi.
-- L'export s'ouvre d'abord sur `~/DEV/PERSO/secondBrain/00-Inbox/Claude` ; tu peux choisir un autre dossier (il est retenu).
+- Après un export, la copie de l'app (transcription, note) est effacée au lancement suivant ou au prochain « Nouveau cours » : les fichiers exportés (note et transcription) deviennent la seule copie.
+- Une note modifiée après l'export, ou résumée de nouveau avec « Refaire », revient dans « Cours à reprendre » jusqu'au prochain export.
+- L'export s'ouvre d'abord sur `~/DEV/PERSO/secondBrain/00-Inbox/Claude` ; tu peux choisir un autre dossier (il est retenu après un export réussi).
 
 ## Mesuré sur un cours long
 

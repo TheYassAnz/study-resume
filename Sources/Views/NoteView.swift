@@ -82,13 +82,13 @@ struct NoteView: View {
         panel.directoryURL = UserDefaults.standard.string(forKey: Self.folderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? Exporter.defaultFolder
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: Self.folderKey)
         do {
             try Exporter.write(note: model.noteText, transcript: model.transcript, to: url)
         } catch {
             exportError = "La note n'a pas pu être écrite dans ce dossier. Rien n'a été supprimé : choisis un autre dossier et réessaie."
             return
         }
+        UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: Self.folderKey)
         model.didExport()
     }
 }

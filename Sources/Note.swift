@@ -43,9 +43,11 @@ nonisolated struct PartSections: Equatable {
         return Note.fold(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces))
     }
 
+    /// Seul un item qui ne dit rien d'autre que « aucun » est retiré : « Aucune différence entre… ? » est une vraie question.
     private static func isNone(_ item: String) -> Bool {
-        Note.fold(item.dropFirst(2).trimmingCharacters(in: CharacterSet(charactersIn: " .")))
-            .hasPrefix("aucun")
+        var text = (item.hasPrefix("- ") ? item.dropFirst(2) : Substring(item)).trimmingCharacters(in: .whitespaces)
+        if text.hasSuffix(".") { text.removeLast() }
+        return ["aucun", "aucune", "aucun(e)", "neant", "rien"].contains(Note.fold(text))
     }
 }
 

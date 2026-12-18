@@ -38,6 +38,7 @@ private struct ServiceForm: View {
     @State private var models: [String] = []
     @State private var check: String?
     @State private var checking = false
+    @FocusState private var addressFocused: Bool
 
     private var validAddress: URL? { try? ServiceAddress.validate(address) }
 
@@ -45,6 +46,8 @@ private struct ServiceForm: View {
         Form {
             Section {
                 TextField("Adresse", text: $address, prompt: Text("https://…/v1"))
+                    .focused($addressFocused)
+                    .onSubmit(saveAddress)
                 if validAddress == nil {
                     Text(EngineError.invalidAddress.errorDescription ?? "").foregroundStyle(.orange)
                 }
@@ -82,11 +85,15 @@ private struct ServiceForm: View {
             model = settings[id].model
             hasKey = Keychain().key(for: id) != nil
         }
-        .onChange(of: address) {
-            check = nil
-            if let validAddress { settings[id].baseURL = validAddress.absoluteString }
-        }
+        // Pas à chaque frappe : une adresse à moitié tapée serait annoncée comme destination du texte du cours.
+        .onChange(of: address) { check = nil }
+        .onChange(of: addressFocused) { if !addressFocused { saveAddress() } }
+        .onDisappear(perform: saveAddress)
         .onChange(of: model) { settings[id].model = model.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private func saveAddress() {
+        if let validAddress { settings[id].baseURL = validAddress.absoluteString }
     }
 
     private func saveKey() {

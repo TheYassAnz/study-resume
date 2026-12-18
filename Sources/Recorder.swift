@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Synchronization
 
@@ -340,7 +341,9 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         // Mesuré sur ce qui est écrit : rien d'écrit depuis la dernière lecture compte comme du silence.
         let decibels = capture.takeDecibels()
         level = Self.level(decibels: decibels)
-        isSilent = silence.update(decibels: decibels, at: ProcessInfo.processInfo.systemUptime)
+        let silent = silence.update(decibels: decibels, at: ProcessInfo.processInfo.systemUptime)
+        if silent && !isSilent { Self.alertUser() }
+        isSilent = silent
         elapsed = state.duration
     }
 
@@ -354,7 +357,14 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         Task {
             guard self.capture === capture else { return }   // déjà arrêté, peut-être relancé depuis
             await stop()
+            Self.alertUser()
             onInterruption?(reason)
         }
+    }
+
+    /// L'étudiant ne regarde pas forcément la fenêtre pendant le cours : son et icône du Dock.
+    private static func alertUser() {
+        NSSound.beep()
+        _ = NSApp.requestUserAttention(.criticalRequest)
     }
 }

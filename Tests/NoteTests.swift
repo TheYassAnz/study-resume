@@ -21,6 +21,10 @@ import Foundation
         #expect(s.concepts == ["- **Index** : accélère la lecture\n  - détail"])
         #expect(s.questions == [])
     }
+    @Test func seulsLesItemsVidesSontRetires() {
+        let s = PartSections(parsing: "## Questions ouvertes\n- Aucune.\n- Aucun\n- aucun(e)\n- Néant\n- Rien.\n- Aucune différence entre clé et index ?")
+        #expect(s.questions == ["- Aucune différence entre clé et index ?"])
+    }
     @Test func uneReponseMalStructureeEstGardeeEntiere() {
         let s = PartSections(parsing: "Voici le cours.\nSans titre.")
         #expect(s.summary == "Voici le cours.\nSans titre.")

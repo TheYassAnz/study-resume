@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct StudyResumeApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var settings: ServiceSettings
     @State private var recorder: Recorder
     @State private var model: AppModel?
@@ -25,11 +26,32 @@ struct StudyResumeApp: App {
         Window("Study Resume", id: "main") {
             if let model {
                 ContentView(model: model, settings: settings, recorder: recorder)
+                    .onAppear { appDelegate.model = model }
             }
         }
         Settings {
             SettingsView(settings: settings)
         }
+    }
+}
+
+/// Quitter pendant un cours demande d'abord : l'enregistrement ne peut pas être refait.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, model.phase == .recording else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Un cours est en cours d'enregistrement."
+        alert.informativeText = "Si tu arrêtes, ce qui a été enregistré est gardé dans « Cours à reprendre »."
+        alert.addButton(withTitle: "Continuer l'enregistrement")
+        alert.addButton(withTitle: "Arrêter et quitter")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        Task {
+            await model.stopBeforeQuitting()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 

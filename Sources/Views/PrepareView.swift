@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 struct PrepareView: View {
     @Bindable var model: AppModel
@@ -20,6 +21,10 @@ struct PrepareView: View {
                     ForEach(ServiceID.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 ServiceMessage(readiness: readiness)
+                // L'enregistrement reste possible : le résumé pourra se faire plus tard, ou avec un autre service.
+                if settings.selected == .apple, let reason = AppleEngine.unavailability {
+                    Text(reason).foregroundStyle(.orange)
+                }
             }
             Section {
                 Button("Démarrer l'enregistrement") { Task { await model.start() } }
@@ -59,6 +64,9 @@ struct PrepareView: View {
             Text("L'audio, la transcription et la note de ce cours seront effacés.")
         }
         .onAppear { microphones = Recorder.microphones() }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)
+            .merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification))
+            .receive(on: DispatchQueue.main)) { _ in microphones = Recorder.microphones() }
         .onChange(of: settings.selected, initial: true) { model.serviceID = settings.selected }
     }
 }

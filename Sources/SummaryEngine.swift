@@ -32,7 +32,7 @@ nonisolated enum EngineError: LocalizedError, Equatable {
         case .badKey: "Clé API refusée."
         case .quota: "Limite ou crédit du service atteint."
         case .modelMissing: "Modèle ou adresse introuvable."
-        case .truncated: "Réponse coupée. Augmente la taille de contexte dans le service, ou choisis un autre modèle."
+        case .truncated: "Réponse coupée : la partie est trop longue pour ce modèle. Essaie un autre service ou un autre modèle."
         case .refused: "Le service a refusé de résumer cette partie."
         case .unavailable(let text): text
         case .server(let code): "Réponse inattendue du service (\(code))."

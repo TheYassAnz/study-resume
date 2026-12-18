@@ -10,13 +10,14 @@ final class FakeRecorder: Recording {
     var onInterruption: ((String) -> Void)?
     var startError: Error?
     var onStart: (() -> Void)?
+    var stops = 0
 
     func start(to url: URL, microphoneID: String?) async throws {
         onStart?()
         if let startError { throw startError }
         try Data([1]).write(to: url)
     }
-    func stop() async {}
+    func stop() async { stops += 1 }
 }
 
 /// Note les parties reçues ; échoue sur la partie dont le premier mot est dans `failures`.
@@ -268,6 +269,37 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(model.session?.exported == false)
         #expect(try store.pending().first?.id == s.id)
         #expect(store.note(s)?.hasSuffix("Après export") == true)
+    }
+
+    @Test func refaireApresExportGardeLeCours() async throws {
+        let model = makeModel()
+        await recorded(model)
+        let s = try #require(model.session)
+        model.didExport()
+        await model.redo(with: .apple)
+        #expect(model.phase == .note && model.session?.exported == false)
+        #expect(try store.pending().map(\.id) == [s.id])
+    }
+
+    @Test func reessayerUneTranscriptionNeDependPasDuService() async throws {
+        calls.transcribeError = TranscriberError.unavailable
+        let model = makeModel()
+        await recorded(model)
+        #expect(model.canRetry(with: .incomplete("x")))
+        calls.transcribeError = nil
+        engine.fail("Bravo", .quota)
+        await model.retry(with: .apple)
+        #expect(model.phase == .failed("Limite ou crédit du service atteint."))
+        #expect(!model.canRetry(with: .incomplete("x")) && model.canRetry(with: .staysOnMac))
+    }
+
+    @Test func quitterPendantLEnregistrementGardeLeCours() async throws {
+        let model = makeModel()
+        await model.start()
+        let s = try #require(model.session)
+        await model.stopBeforeQuitting()
+        #expect(recorder.stops == 1 && calls.transcriptions == 0)
+        #expect(makeModel().recoverable.map(\.id) == [s.id])
     }
 
     @Test func nouveauCours() async throws {

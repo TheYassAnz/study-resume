@@ -16,7 +16,7 @@ struct ProcessingView: View {
                 ServiceMessage(readiness: readiness)
                 HStack {
                     Button("Réessayer") { Task { await model.retry(with: service) } }
-                        .disabled(!readiness.canStart)
+                        .disabled(!model.canRetry(with: readiness))
                     if model.hasSavedNote {
                         Button("Revenir à la note") { model.backToNote() }
                     }

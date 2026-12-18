@@ -4,6 +4,7 @@ struct RecordingView: View {
     @Bindable var model: AppModel
     let recorder: Recorder
     let settings: ServiceSettings
+    @State private var confirmStop = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -35,8 +36,13 @@ struct RecordingView: View {
                     .foregroundStyle(.orange)
             }
 
-            Button("Arrêter et résumer") { Task { await model.stop() } }
+            Button("Arrêter et résumer") { confirmStop = true }
                 .controlSize(.large)
+                .confirmationDialog("Arrêter l'enregistrement ?", isPresented: $confirmStop, titleVisibility: .visible) {
+                    Button("Arrêter et résumer") { Task { await model.stop() } }
+                } message: {
+                    Text("L'enregistrement ne pourra pas reprendre.")
+                }
             ServiceMessage(readiness: settings.readiness(of: model.session?.serviceID ?? model.serviceID))
         }
         .padding(32)

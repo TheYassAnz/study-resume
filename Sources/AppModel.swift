@@ -114,6 +114,17 @@ import Foundation
         }
     }
 
+    /// Sans transcription sur le disque, « Réessayer » relance d'abord la transcription, qui n'envoie rien.
+    func canRetry(with readiness: ServiceReadiness) -> Bool {
+        readiness.canStart || session.map { store.transcript($0) == nil } == true
+    }
+
+    /// Ferme le fichier audio sans transcrire : l'app va quitter et le cours reste à reprendre.
+    func stopBeforeQuitting() async {
+        guard phase == .recording else { return }
+        await recorder.stop()
+    }
+
     func discard(_ s: Session) {
         // `pending()` efface les cours exportés : hors de l'accueil, il effacerait le cours ouvert.
         guard phase == .prepare, s.id != session?.id else { return }
@@ -159,6 +170,7 @@ import Foundation
         guard var s = session else { return }
         phase = .transcribing   // avant tout `await` : un deuxième appel est ignoré
         s.serviceID = id
+        s.exported = false   // un cours exporté est effacé au lancement suivant : le nouveau résumé serait perdu
         if clearingParts { s.parts = [] }
         do {
             try Self.onDisk { try store.save(s) }
