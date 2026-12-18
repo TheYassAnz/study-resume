@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 struct NoteView: View {
     @Bindable var model: AppModel
@@ -69,8 +69,8 @@ struct NoteView: View {
     private var redoTitle: String { "Refaire le résumé avec \(redoTarget.map(settings.label(of:)) ?? "") ?" }
 
     private func redoMessage(for id: ServiceID) -> String {
-        let where_ = settings.readiness(of: id).message
-        return model.noteEdited ? "\(where_) Tes corrections à la main seront remplacées." : where_
+        let location = settings.readiness(of: id).message
+        return model.noteEdited ? "\(location) Tes corrections à la main seront remplacées." : location
     }
 
     private func export() {
@@ -79,7 +79,8 @@ struct NoteView: View {
         panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
         panel.nameFieldStringValue = Note.fileBaseName(date: session.date, title: model.title) + ".md"
         // Documents la première fois ; ensuite le dernier dossier choisi.
-        panel.directoryURL = UserDefaults.standard.string(forKey: Self.folderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
+        panel.directoryURL =
+            UserDefaults.standard.string(forKey: Self.folderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.documentsDirectory
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {

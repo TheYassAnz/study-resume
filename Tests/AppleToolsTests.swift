@@ -1,7 +1,8 @@
-import Testing
-import Foundation
 import AVFoundation
+import Foundation
 import FoundationModels
+import Testing
+
 @testable import StudyResume
 
 @Suite(.enabled(if: SystemLanguageModel.default.isAvailable))
@@ -16,7 +17,8 @@ struct AppleToolsTests {
         let p = Process()
         p.executableURL = URL(filePath: "/usr/bin/say")
         p.arguments = ["-v", "Thomas", "-o", url.path, "--data-format=LEI16@16000", texte]
-        try p.run(); p.waitUntilExit()
+        try p.run()
+        p.waitUntilExit()
         return url
     }
 
@@ -44,7 +46,8 @@ struct AppleToolsTests {
     }
 
     @Test func appleRendLesTroisSections() async throws {
-        let cours = "Une base relationnelle est un ensemble de tables. Chaque ligne est identifiée par une clé primaire. Un index évite de lire toute la table, mais il ralentit les écritures."
+        let cours =
+            "Une base relationnelle est un ensemble de tables. Chaque ligne est identifiée par une clé primaire. Un index évite de lire toute la table, mais il ralentit les écritures."
         let s = PartSections(parsing: try await AppleEngine().summarize(cours))
         #expect(!s.summary.isEmpty)
         #expect(!s.concepts.isEmpty)

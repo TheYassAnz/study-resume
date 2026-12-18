@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Lint
+        run: xcrun swift-format lint --strict --recursive Sources Tests
+
+      - name: Générer le projet
+        run: |
+          brew install xcodegen
+          touch Signing.xcconfig  # non versionné ; la signature ad hoc est passée à xcodebuild
+          xcodegen generate
+
+      - name: Tests
+        run: >
+          xcodebuild test -project StudyResume.xcodeproj -scheme StudyResume
+          -destination 'platform=macOS' -derivedDataPath build -quiet
+          CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+      - name: Résultats des tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ github.sha }}
+          path: build/Logs/Test/*.xcresult
+          retention-days: 7
+
+      - name: App
+        if: github.event_name == 'push'
+        run: |
+          xcodebuild build -project StudyResume.xcodeproj -scheme StudyResume -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build -quiet CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+          ditto -c -k --keepParent build/Build/Products/Release/StudyResume.app StudyResume.zip
+
+      - name: Artefact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: StudyResume-${{ github.sha }}
+          path: StudyResume.zip
+          retention-days: 30

@@ -1,7 +1,8 @@
-import Testing
-import Foundation
 import AVFoundation
 import CoreMedia
+import Foundation
+import Testing
+
 @testable import StudyResume
 
 @Suite struct RecorderTests {
@@ -34,10 +35,12 @@ import CoreMedia
 
     /// `remplir: false` donne un échantillon sans données, dont la copie échoue.
     private func echantillon(_ buffer: AVAudioPCMBuffer, remplir: Bool = true) throws -> CMSampleBuffer {
-        let timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: CMTimeScale(buffer.format.sampleRate)),
-                                        presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
-        let sample = try CMSampleBuffer(dataBuffer: nil, formatDescription: buffer.format.formatDescription,
-                                        numSamples: Int(buffer.frameLength), sampleTimings: [timing], sampleSizes: [])
+        let timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: CMTimeScale(buffer.format.sampleRate)),
+            presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+        let sample = try CMSampleBuffer(
+            dataBuffer: nil, formatDescription: buffer.format.formatDescription,
+            numSamples: Int(buffer.frameLength), sampleTimings: [timing], sampleSizes: [])
         if remplir { try sample.setDataBuffer(fromAudioBufferList: buffer.audioBufferList) }
         return sample
     }
@@ -49,7 +52,7 @@ import CoreMedia
         let writer = try AudioFileWriter(url: url)
         for _ in 0..<20 { try writer.append(tampon(frames: 1_600)) }
         #expect(abs(writer.duration - 2) < 0.01)
-        try FileManager.default.copyItem(at: url, to: copy)   // état du disque pendant l'écriture
+        try FileManager.default.copyItem(at: url, to: copy)  // état du disque pendant l'écriture
         let file = try AVAudioFile(forReading: copy)
         #expect(file.fileFormat.sampleRate == 16_000 && file.fileFormat.channelCount == 1)
         #expect(Double(file.length) / 16_000 >= 1.5)
@@ -115,13 +118,13 @@ import CoreMedia
         let samples = try (0..<10).map { _ in try echantillonStereo(frames: 4_800) }
         capture.samples.sync { samples.forEach(capture.write) }
         let decibels = capture.takeDecibels()
-        #expect(decibels > -12 && decibels < -6)   // sinus d'amplitude 0,5 : −9 dBFS
-        #expect(capture.takeDecibels() == -.infinity)   // rien d'écrit depuis
+        #expect(decibels > -12 && decibels < -6)  // sinus d'amplitude 0,5 : −9 dBFS
+        #expect(capture.takeDecibels() == -.infinity)  // rien d'écrit depuis
         await capture.close()
         #expect(!capture.state.failed)
         let file = try AVAudioFile(forReading: url)
         #expect(file.fileFormat.sampleRate == 16_000 && file.fileFormat.channelCount == 1)
-        #expect(file.length == 16_000)   // le rééchantillonneur est vidé à la fermeture
+        #expect(file.length == 16_000)  // le rééchantillonneur est vidé à la fermeture
         #expect(capture.state.duration == Double(file.length) / 16_000)
     }
 

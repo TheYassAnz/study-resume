@@ -1,6 +1,7 @@
-import Testing
 import Foundation
 import Synchronization
+import Testing
+
 @testable import StudyResume
 
 final class FakeRecorder: Recording {
@@ -59,19 +60,21 @@ nonisolated final class FakeEngine: SummaryEngine {
     deinit { try? FileManager.default.removeItem(at: store.root) }
 
     func makeModel() -> AppModel {
-        let calls = calls, engine = engine
-        return AppModel(store: store, recorder: recorder,
-                        transcribe: { url in
-                            calls.transcriptions += 1
-                            try await Task.sleep(for: calls.transcribePause)
-                            #expect(FileManager.default.fileExists(atPath: url.path))
-                            if let e = calls.transcribeError { throw e }
-                            return Self.transcript
-                        },
-                        makeEngine: { id in
-                            calls.services.append(id)
-                            return engine
-                        })
+        let calls = calls
+        let engine = engine
+        return AppModel(
+            store: store, recorder: recorder,
+            transcribe: { url in
+                calls.transcriptions += 1
+                try await Task.sleep(for: calls.transcribePause)
+                #expect(FileManager.default.fileExists(atPath: url.path))
+                if let e = calls.transcribeError { throw e }
+                return Self.transcript
+            },
+            makeEngine: { id in
+                calls.services.append(id)
+                return engine
+            })
     }
 
     /// Enregistre puis arrête un cours « Archi » / « Microservices ».
@@ -320,7 +323,10 @@ nonisolated final class FakeEngine: SummaryEngine {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         await model.stop()
-        guard case .failed(let message) = model.phase else { Issue.record("\(model.phase)"); return }
+        guard case .failed(let message) = model.phase else {
+            Issue.record("\(model.phase)")
+            return
+        }
         #expect(message.hasPrefix("Impossible d'enregistrer"))
         #expect(exists(store.audioURL(s)))
     }
@@ -342,7 +348,10 @@ nonisolated final class FakeEngine: SummaryEngine {
         let model = makeModel()
         model.subject = "Archi"
         model.title = "Avant"
-        recorder.onStart = { model.subject = "Réseaux"; model.title = "Après" }
+        recorder.onStart = {
+            model.subject = "Réseaux"
+            model.title = "Après"
+        }
         await model.start()
         #expect(model.session?.title == "Après" && model.session?.subject == "Réseaux")
         #expect(try store.pending().first?.title == "Après")
@@ -425,7 +434,7 @@ nonisolated final class FakeEngine: SummaryEngine {
         await recorded(first)
         let old = first.noteText
         engine.fail("Bravo", .quota)
-        await first.redo(with: .ollama)   // tuée au milieu : parties incomplètes, ancienne note sur le disque
+        await first.redo(with: .ollama)  // tuée au milieu : parties incomplètes, ancienne note sur le disque
         let model = makeModel()
         let s = try #require(model.recoverable.first)
         #expect(s.parts.count == 1)

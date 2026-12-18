@@ -1,8 +1,6 @@
 import FoundationModels
 
 nonisolated struct AppleEngine: SummaryEngine {
-    init() {}
-
     /// Pourquoi le modèle d'Apple ne peut pas servir, ou nil s'il est prêt.
     static var unavailability: String? {
         guard case .unavailable(let reason) = SystemLanguageModel.default.availability else { return nil }

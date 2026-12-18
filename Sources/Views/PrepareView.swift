@@ -1,5 +1,5 @@
-import SwiftUI
 import AVFoundation
+import SwiftUI
 
 struct PrepareView: View {
     @Bindable var model: AppModel
@@ -38,9 +38,11 @@ struct PrepareView: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(s.title.isEmpty ? "Sans titre" : s.title)
-                                Text([s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
-                                    .filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .foregroundStyle(.secondary)
+                                Text(
+                                    [s.subject, s.date.formatted(date: .abbreviated, time: .shortened)]
+                                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                                )
+                                .foregroundStyle(.secondary)
                                 if let service { ServiceMessage(readiness: service) }
                             }
                             Spacer()
@@ -57,16 +59,25 @@ struct PrepareView: View {
             SettingsLink { Label("Réglages", systemImage: "gearshape") }
                 .accessibilityLabel("Réglages")
         }
-        .confirmationDialog("Supprimer ce cours ?", isPresented: Binding { discarding != nil } set: { if !$0 { discarding = nil } },
-                            presenting: discarding) { s in
+        .confirmationDialog(
+            "Supprimer ce cours ?",
+            isPresented: Binding {
+                discarding != nil
+            } set: {
+                if !$0 { discarding = nil }
+            },
+            presenting: discarding
+        ) { s in
             Button("Supprimer", role: .destructive) { model.discard(s) }
         } message: { _ in
             Text("L'audio, la transcription et la note de ce cours seront effacés.")
         }
         .onAppear { microphones = Recorder.microphones() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)
-            .merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification))
-            .receive(on: DispatchQueue.main)) { _ in microphones = Recorder.microphones() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)
+                .merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification))
+                .receive(on: DispatchQueue.main)
+        ) { _ in microphones = Recorder.microphones() }
         .onChange(of: settings.selected, initial: true) { model.serviceID = settings.selected }
     }
 }

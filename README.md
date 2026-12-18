@@ -24,7 +24,18 @@ Ouvre ensuite `StudyResume.xcodeproj`, ou lance les tests :
 xcodegen generate && xcodebuild test -project StudyResume.xcodeproj -scheme StudyResume -destination 'platform=macOS' -derivedDataPath build -quiet
 ```
 
+Avant de pousser, vérifie le format (la CI refuse un code mal formaté) :
+
+```bash
+xcrun swift-format format --in-place --recursive Sources Tests
+xcrun swift-format lint --strict --recursive Sources Tests
+```
+
 Relance `xcodegen generate` après chaque fichier ajouté.
+
+## Intégration continue
+
+GitHub Actions (`.github/workflows/ci.yml`) vérifie chaque pull request vers `main` et chaque push sur `main` : format du code, compilation, tests. Les tests Apple Intelligence sont désactivés sur le runner (pas de modèle disponible). Sur `main`, l'app zippée est publiée en artefact du run pendant 30 jours ; elle n'est signée qu'ad hoc : après une première tentative d'ouverture, autorise-la dans Réglages Système > Confidentialité et sécurité > « Ouvrir quand même », ou lance `xattr -dr com.apple.quarantine StudyResume.app`.
 
 ## Utilisation
 
