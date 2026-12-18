@@ -470,17 +470,93 @@ nonisolated final class FakeEngine: SummaryEngine {
         #expect(engine.words == ["Alpha", "Bravo", "Bravo", "Charlie"] && calls.transcriptions == 1)
     }
 
-    @Test func refaireInterrompuPuisRepriseMontreLAncienneNote() async throws {
+    /// Cours relu après une fermeture au milieu d'un « Refaire » : une partie refaite, l'ancienne note sur le disque.
+    func redoInterrupted() async throws -> (model: AppModel, course: Course, old: String) {
         let first = makeModel()
-        let interrupted = try await recorded(first)
-        let old = interrupted.noteText
+        let course = try await recorded(first)
+        course.noteText += "\nMa correction"
+        let old = course.noteText
         engine.fail("Bravo", .quota)
-        first.redo(interrupted, with: .ollama)  // tuée au milieu : parties incomplètes, ancienne note sur le disque
+        first.redo(course, with: .ollama)
         await first.worker?.value
-        let course = try #require(makeModel().courses.first)
+        engine.fail("Bravo", nil)
+        let model = makeModel()
+        return (model, try #require(model.courses.first), old)
+    }
+
+    @Test func refaireInterrompuPuisRepriseMontreLAncienneNote() async throws {
+        let (model, course, old) = try await redoInterrupted()
         #expect(course.session.parts.count == 1)
-        #expect(course.phase == .note && course.noteText == old)
+        #expect(course.phase == .failed(Course.interrupted) && model.toResume.map(\.id) == [course.id])
         #expect(engine.words.count == 5 && calls.transcriptions == 1)
+
+        course.backToNote()
+        #expect(course.phase == .note && course.noteText == old && store.note(course.session) == old)
+        let relaunched = try #require(makeModel().courses.first)
+        #expect(relaunched.phase == .note && relaunched.noteText == old)
+    }
+
+    @Test func refaireInterrompuSeTermineSansRefaireLesPartiesFinies() async throws {
+        let (model, course, _) = try await redoInterrupted()
+        course.title = "Renommé"  // écrit le cours sans le faire passer pour terminé
+        #expect(makeModel().courses.first?.phase == .failed(Course.interrupted))
+        model.retry(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .note && engine.words == ["Alpha", "Bravo", "Charlie", "Alpha", "Bravo", "Bravo", "Charlie"])
+        #expect(!course.noteEdited && course.noteText.contains("# Renommé\n"))
+        let relaunched = try #require(makeModel().courses.first)
+        #expect(relaunched.phase == .note && relaunched.noteText == course.noteText && relaunched.session == course.session)
+    }
+
+    @Test func quitterAvecUnRefaireEnAttente() async throws {
+        let model = makeModel()
+        let old = try await recorded(model)
+        calls.transcribePause = .seconds(30)
+        let busy = try await captured(model, "En analyse")
+        try await waitFor(busy, .transcribing)
+        model.redo(old, with: .ollama)
+        #expect(old.phase == .queued)
+        let course = try #require(makeModel().courses.first { $0.id == old.id })
+        #expect(course.phase == .failed(Course.interrupted) && course.session.parts.isEmpty && course.hasSavedNote)
+        model.worker?.cancel()
+    }
+
+    @Test func refaireRefuseParLeDisqueResteAReprendre() async throws {
+        let (model, course, old) = try await redoInterrupted()
+        let folder = store.audioURL(course.session).deletingLastPathComponent()
+        func lock(_ locked: Bool, _ name: String) throws {
+            try FileManager.default.setAttributes([.immutable: locked], ofItemAtPath: folder.appending(path: name).path)
+        }
+        defer { for name in ["note.md", "session.json"] { try? lock(false, name) } }
+
+        // La note est refusée : toutes les parties sont là, mais l'ancienne note reste.
+        try lock(true, "note.md")
+        model.retry(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .failed(Course.diskFailure) && course.session.parts.count == 3)
+        #expect(store.note(course.session) == old)
+        #expect(makeModel().courses.first?.phase == .failed(Course.interrupted))
+        try lock(false, "note.md")
+
+        // La note passe, puis le disque refuse : l'écran et la relance disent la même chose.
+        model.retry(course, with: .ollama)
+        try lock(true, "session.json")
+        await model.worker?.value
+        #expect(course.phase == .failed(Course.diskFailure) && store.note(course.session) != old)
+        #expect(makeModel().courses.first?.phase == .failed(Course.interrupted))
+        try lock(false, "session.json")
+
+        model.retry(course, with: .ollama)
+        await model.worker?.value
+        #expect(course.phase == .note && makeModel().courses.first?.phase == .note)
+        #expect(engine.words.count == 7)
+    }
+
+    @Test func coursDUneVersionPrecedente() async throws {
+        let s = try await recorded(makeModel()).session
+        let url = store.audioURL(s).deletingLastPathComponent().appending(path: "session.json")
+        #expect(try !String(contentsOf: url, encoding: .utf8).contains("redoing"))
+        #expect(makeModel().courses.first?.phase == .note)
     }
 
     @Test func enregistrerPendantUneAnalyse() async throws {

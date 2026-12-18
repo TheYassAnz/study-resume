@@ -28,6 +28,8 @@ nonisolated struct Session: Codable, Identifiable, Equatable, Sendable {
     let date: Date
     var serviceID: ServiceID
     var parts: [PartResult]
+    /// Vrai tant qu'un « Refaire » n'a pas écrit sa note : celle du disque est encore l'ancienne.
+    var redoing: Bool?
 }
 
 nonisolated struct SessionStore: Sendable {

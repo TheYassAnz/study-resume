@@ -24,7 +24,7 @@ import Foundation
 
     @ObservationIgnored private let store: SessionStore
 
-    /// Sans `phase` : `.note` si la note est sur le disque, sinon `.failed(Course.interrupted)`.
+    /// Sans `phase` : `.note` si la note est sur le disque et qu'aucun « Refaire » n'est inachevé, sinon `.failed(Course.interrupted)`.
     init(session: Session, store: SessionStore, phase: Phase? = nil) {
         let note = store.note(session)
         id = session.id
@@ -33,7 +33,7 @@ import Foundation
         subject = session.subject
         title = session.title
         noteText = note ?? ""
-        self.phase = phase ?? (note == nil ? .failed(Self.interrupted) : .note)
+        self.phase = phase ?? (note == nil || session.redoing == true ? .failed(Self.interrupted) : .note)
     }
 
     var transcript: String { store.transcript(session) ?? "" }
@@ -61,7 +61,9 @@ import Foundation
         // Matière ou titre ont pu changer depuis l'échec.
         noteText = Note.updatingHeader(of: saved, subject: subject, title: title)
         phase = .note
-        if noteText != saved { save() }
+        let abandoned = session.redoing == true
+        session.redoing = nil
+        if abandoned || noteText != saved { save() }
     }
 
     // MARK: - Traitement
@@ -70,7 +72,10 @@ import Foundation
     func prepareRun(with id: ServiceID, clearingParts: Bool) -> Bool {
         var s = session
         s.serviceID = id
-        if clearingParts { s.parts = [] }
+        if clearingParts {
+            s.parts = []
+            s.redoing = true
+        }
         do {
             try onDisk { try store.save(s) }
         } catch {
@@ -113,6 +118,13 @@ import Foundation
             }
             let note = build(transcript: text)
             try onDisk { try store.saveNote(note, session) }
+            if session.redoing == true {
+                // Après la note : dans l'ordre inverse, une coupure ferait passer l'ancienne note pour la nouvelle.
+                var s = session
+                s.redoing = nil
+                try onDisk { try store.save(s) }
+                session = s
+            }
             noteText = note  // avant `phase` : sinon la note serait réécrite
             phase = .note
         } catch {
