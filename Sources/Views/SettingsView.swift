@@ -76,14 +76,20 @@ struct SettingsView: View {
                         Button(t.builtInLabel) { startCreating(from: t) }
                     }
                     Button("Vide") { startCreating(from: .other) }
-                } label: { Image(systemName: "plus") }
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .disabled(hasChanges) // évite de perdre des modifications : Enregistrer ou Annuler d'abord
-                    .accessibilityLabel("Ajouter une configuration")
-                Button { removing = true } label: { Image(systemName: "minus") }
-                    .disabled(creating || shown.map(\.isBuiltIn) != false)
-                    .accessibilityLabel("Supprimer la configuration")
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(hasChanges)  // évite de perdre des modifications : Enregistrer ou Annuler d'abord
+                .accessibilityLabel("Ajouter une configuration")
+                Button {
+                    removing = true
+                } label: {
+                    Image(systemName: "minus")
+                }
+                .disabled(creating || shown.map(\.isBuiltIn) != false)
+                .accessibilityLabel("Supprimer la configuration")
                 Spacer()
             }
             .buttonStyle(.borderless)
@@ -144,7 +150,12 @@ struct SettingsView: View {
 
     private func requestSelect(_ id: ServiceID?) {
         guard let id, id != shown || creating else { return syncList() }
-        if hasChanges { target = id; askingSwitch = true } else { select(id) }
+        if hasChanges {
+            target = id
+            askingSwitch = true
+        } else {
+            select(id)
+        }
     }
 
     /// Remet la table sur ce que le formulaire montre (rien pendant une création).
@@ -164,14 +175,21 @@ struct SettingsView: View {
 
     private func startCreating(from template: ServiceID) {
         previous = shown
-        shown = nil; creating = true; draft = settings.draft(from: template); hasKey = false
+        shown = nil
+        creating = true
+        draft = settings.draft(from: template)
+        hasKey = false
         resetCheck()
         syncList()
     }
 
     private func resetCheck() {
-        verification?.cancel(); verification = nil
-        status = nil; check = nil; models = []; checking = false
+        verification?.cancel()
+        verification = nil
+        status = nil
+        check = nil
+        models = []
+        checking = false
     }
 
     private func cancel() {

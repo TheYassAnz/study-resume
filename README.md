@@ -24,6 +24,13 @@ Ouvre ensuite `StudyResume.xcodeproj`, ou lance les tests :
 xcodegen generate && xcodebuild test -project StudyResume.xcodeproj -scheme StudyResume -destination 'platform=macOS' -derivedDataPath build -quiet
 ```
 
+Avant de pousser, vérifie le format (la CI refuse un code mal formaté) :
+
+```bash
+xcrun swift-format format --in-place --recursive Sources Tests
+xcrun swift-format lint --strict --recursive Sources Tests
+```
+
 Relance `xcodegen generate` après chaque fichier ajouté.
 
 ## Utilisation

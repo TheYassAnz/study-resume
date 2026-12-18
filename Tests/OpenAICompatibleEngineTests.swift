@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import StudyResume
 
 /// Rend une réponse choisie et garde les requêtes reçues. Aucun accès réseau.
@@ -16,11 +17,17 @@ nonisolated final class StubProtocol: URLProtocol {
     override func startLoading() {
         var body = request.httpBody ?? Data()
         if let s = request.httpBodyStream {
-            s.open(); defer { s.close() }
+            s.open()
+            defer { s.close() }
             var buf = [UInt8](repeating: 0, count: 4096)
-            while s.hasBytesAvailable { let n = s.read(&buf, maxLength: buf.count); if n <= 0 { break }; body.append(buf, count: n) }
+            while s.hasBytesAvailable {
+                let n = s.read(&buf, maxLength: buf.count)
+                if n <= 0 { break }
+                body.append(buf, count: n)
+            }
         }
-        Self.requests.append(request); Self.bodies.append(body)
+        Self.requests.append(request)
+        Self.bodies.append(body)
         do {
             let (resp, data) = try Self.handler(request)
             if (300..<400).contains(resp.statusCode), let loc = resp.value(forHTTPHeaderField: "Location"), let url = URL(string: loc) {
@@ -40,7 +47,10 @@ nonisolated final class StubProtocol: URLProtocol {
     static func reply(_ status: Int, _ json: String, for req: URLRequest) -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: req.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
     }
-    static func reset() { requests = []; bodies = [] }
+    static func reset() {
+        requests = []
+        bodies = []
+    }
 }
 
 @Suite(.serialized) struct OpenAICompatibleEngineTests {
@@ -99,7 +109,8 @@ nonisolated final class StubProtocol: URLProtocol {
             (200, "{}", .server(200)), (200, completion(""), .server(200)),
         ]
         for (status, body, expected) in cases {
-            let e = engine(); respond(body, status: status)
+            let e = engine()
+            respond(body, status: status)
             await #expect(throws: expected) { try await e.summarize("x") }
         }
     }
@@ -127,8 +138,9 @@ nonisolated final class StubProtocol: URLProtocol {
     @Test func redirectionVersUnAutreHoteRefusee() async {
         let e = engine(key: "k")
         StubProtocol.handler = { req in
-            let r = HTTPURLResponse(url: req.url!, statusCode: 307, httpVersion: nil,
-                                    headerFields: ["Location": "http://evil.example/steal"])!
+            let r = HTTPURLResponse(
+                url: req.url!, statusCode: 307, httpVersion: nil,
+                headerFields: ["Location": "http://evil.example/steal"])!
             return (r, Data())
         }
         await #expect(throws: EngineError.server(307)) { try await e.summarize("x") }
@@ -150,15 +162,22 @@ nonisolated final class StubProtocol: URLProtocol {
     @Test func messagesSansSecret() async {
         let key = "sk-secret-123"
         for status in [401, 403, 404, 429, 500, 200] {
-            let e = engine(key: key); respond(#"{"error":"corps-secret"}"#, status: status)
-            do { _ = try await e.summarize("x"); Issue.record("aurait dû échouer") } catch {
+            let e = engine(key: key)
+            respond(#"{"error":"corps-secret"}"#, status: status)
+            do {
+                _ = try await e.summarize("x")
+                Issue.record("aurait dû échouer")
+            } catch {
                 let d = (error as? EngineError)?.errorDescription ?? ""
                 #expect(!d.isEmpty && !d.contains(key) && !d.contains("corps-secret"))
             }
         }
         let e = engine(key: key)
         StubProtocol.handler = { _ in throw URLError(.cannotConnectToHost) }
-        do { _ = try await e.summarize("x"); Issue.record("aurait dû échouer") } catch {
+        do {
+            _ = try await e.summarize("x")
+            Issue.record("aurait dû échouer")
+        } catch {
             let d = (error as? EngineError)?.errorDescription ?? ""
             #expect(!d.isEmpty && !d.contains(key))
         }

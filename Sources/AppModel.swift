@@ -2,7 +2,10 @@ import Foundation
 
 @Observable final class AppModel {
     nonisolated enum Phase: Equatable {
-        case prepare, recording, transcribing, summarizing(part: Int, of: Int), failed(String), note
+        case prepare, recording, transcribing
+        case summarizing(part: Int, of: Int)
+        case failed(String)
+        case note
     }
 
     private(set) var phase = Phase.prepare
@@ -25,9 +28,11 @@ import Foundation
 
     private static let diskFailure = "Impossible d'enregistrer le cours sur le disque. Vérifie l'espace libre."
 
-    init(store: SessionStore, recorder: any Recording,
-         transcribe: @escaping (URL) async throws -> String,
-         makeEngine: @escaping (ServiceID) throws -> any SummaryEngine) {
+    init(
+        store: SessionStore, recorder: any Recording,
+        transcribe: @escaping (URL) async throws -> String,
+        makeEngine: @escaping (ServiceID) throws -> any SummaryEngine
+    ) {
         self.store = store
         self.recorder = recorder
         self.transcribe = transcribe
@@ -67,14 +72,15 @@ import Foundation
             try await recorder.start(to: store.audioURL(s), microphoneID: microphoneID)
         } catch {
             try? store.delete(s)
-            notice = error is CancellationError
+            notice =
+                error is CancellationError
                 ? "Enregistrement annulé."
                 : Self.message(error, otherwise: "Impossible de démarrer l'enregistrement.")
             return
         }
         session = s
         phase = .recording
-        headerChanged()   // matière ou titre ont pu changer pendant la demande d'accès au micro
+        headerChanged()  // matière ou titre ont pu changer pendant la demande d'accès au micro
     }
 
     func stop() async {
@@ -168,9 +174,9 @@ import Foundation
 
     private func process(with id: ServiceID, clearingParts: Bool) async {
         guard var s = session else { return }
-        phase = .transcribing   // avant tout `await` : un deuxième appel est ignoré
+        phase = .transcribing  // avant tout `await` : un deuxième appel est ignoré
         s.serviceID = id
-        s.exported = false   // un cours exporté est effacé au lancement suivant : le nouveau résumé serait perdu
+        s.exported = false  // un cours exporté est effacé au lancement suivant : le nouveau résumé serait perdu
         if clearingParts { s.parts = [] }
         do {
             try Self.onDisk { try store.save(s) }
@@ -209,7 +215,7 @@ import Foundation
                 } catch EngineError.refused {
                     result = .unsummarized(part)
                 }
-                s = session ?? s   // matière ou titre ont pu changer pendant l'attente
+                s = session ?? s  // matière ou titre ont pu changer pendant l'attente
                 s.parts.append(result)
                 try Self.onDisk { try store.save(s) }
                 session = s
@@ -243,7 +249,7 @@ import Foundation
         do {
             try store.saveNote(noteText, s)
             if s.exported {
-                s.exported = false   // corrigée après l'export : à exporter de nouveau
+                s.exported = false  // corrigée après l'export : à exporter de nouveau
                 try store.save(s)
                 session = s
             }
@@ -273,7 +279,8 @@ import Foundation
     /// Seules nos propres erreurs ont un texte français ; les autres (système, annulation) prennent `otherwise`.
     private static func message(_ error: Error, otherwise: String) -> String {
         guard error is EngineError || error is TranscriberError || error is RecorderError || error is Failure,
-              let text = (error as? LocalizedError)?.errorDescription else { return otherwise }
+            let text = (error as? LocalizedError)?.errorDescription
+        else { return otherwise }
         return text
     }
 }

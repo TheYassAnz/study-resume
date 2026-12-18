@@ -1,7 +1,9 @@
 import SwiftUI
 
 nonisolated enum MarkdownBlock: Equatable {
-    case heading(Int, String), bullet(Int, String), paragraph(String)
+    case heading(Int, String)
+    case bullet(Int, String)
+    case paragraph(String)
 
     /// Les propriétés en tête de note sont ignorées ; les lignes d'un paragraphe sont jointes.
     static func parse(_ markdown: String) -> [MarkdownBlock] {
@@ -47,8 +49,11 @@ struct MarkdownPreview: View {
                     case .heading(let level, let text):
                         inline(text).font(level == 1 ? .title : level == 2 ? .title2 : .headline).padding(.top, 6)
                     case .bullet(let indent, let text):
-                        HStack(alignment: .firstTextBaseline) { Text("•"); inline(text) }
-                            .padding(.leading, CGFloat(indent) * 20)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("•")
+                            inline(text)
+                        }
+                        .padding(.leading, CGFloat(indent) * 20)
                     case .paragraph(let text):
                         inline(text)
                     }

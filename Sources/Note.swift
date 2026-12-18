@@ -22,9 +22,18 @@ nonisolated struct PartSections: Equatable {
 
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
             if let title = Self.headingTitle(line) {
-                if title.hasPrefix("resume") { section = .summary; continue }
-                if title.hasPrefix("concepts cles") { section = .concepts; continue }
-                if title.hasPrefix("questions ouvertes") { section = .questions; continue }
+                if title.hasPrefix("resume") {
+                    section = .summary
+                    continue
+                }
+                if title.hasPrefix("concepts cles") {
+                    section = .concepts
+                    continue
+                }
+                if title.hasPrefix("questions ouvertes") {
+                    section = .questions
+                    continue
+                }
             }
             switch section {
             case .summary: summaryLines.append(line)
@@ -70,30 +79,30 @@ nonisolated enum Note {
             }
         }
         var out = """
-        ---
-        type: note
-        statut: actif
-        tags: []
-        cree: "\(day)"
-        maj: "\(day)"
-        source: ia
-        ---
+            ---
+            type: note
+            statut: actif
+            tags: []
+            cree: "\(day)"
+            maj: "\(day)"
+            source: ia
+            ---
 
-        # \(title)
+            # \(title)
 
-        ## Matière
+            ## Matière
 
-        \(subject)
+            \(subject)
 
-        ## Date
+            ## Date
 
-        \(day)
+            \(day)
 
-        ## Résumé
+            ## Résumé
 
-        \(summaries.joined(separator: "\n\n"))
+            \(summaries.joined(separator: "\n\n"))
 
-        """
+            """
         let mentions = examMentions(in: transcript)
         if !mentions.isEmpty {
             out += "\n## Signalé pour l'examen\n\n" + mentions.map { "- « \($0) »" }.joined(separator: "\n") + "\n"
@@ -106,8 +115,9 @@ nonisolated enum Note {
     static func updatingHeader(of note: String, subject: String, title: String) -> String {
         var lines = note.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard let t = lines.firstIndex(where: { $0.hasPrefix("# ") }),
-              let m = lines.firstIndex(of: "## Matière"),
-              let next = lines[(m + 1)...].firstIndex(where: { $0.hasPrefix("## ") }) else { return note }
+            let m = lines.firstIndex(of: "## Matière"),
+            let next = lines[(m + 1)...].firstIndex(where: { $0.hasPrefix("## ") })
+        else { return note }
         lines.replaceSubrange((m + 1)..<next, with: ["", subject, ""])
         lines[t] = "# \(title)"
         return lines.joined(separator: "\n")

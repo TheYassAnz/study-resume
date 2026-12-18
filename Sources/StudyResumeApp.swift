@@ -15,11 +15,14 @@ struct StudyResumeApp: App {
         let recorder = Recorder()
         _settings = State(initialValue: settings)
         _recorder = State(initialValue: recorder)
-        _model = State(initialValue: Self.isRunningTests ? nil : AppModel(
-            store: SessionStore(root: SessionStore.defaultRoot),
-            recorder: recorder,
-            transcribe: Transcriber.transcribe,
-            makeEngine: { try settings.engine(for: $0) }))
+        _model = State(
+            initialValue: Self.isRunningTests
+                ? nil
+                : AppModel(
+                    store: SessionStore(root: SessionStore.defaultRoot),
+                    recorder: recorder,
+                    transcribe: Transcriber.transcribe,
+                    makeEngine: { try settings.engine(for: $0) }))
     }
 
     var body: some Scene {

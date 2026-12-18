@@ -1,5 +1,5 @@
-import AppKit
 import AVFoundation
+import AppKit
 import Synchronization
 
 nonisolated struct Microphone: Identifiable, Hashable, Sendable {
@@ -31,8 +31,10 @@ nonisolated enum RecorderError: LocalizedError {
 /// Fichier CAF 16 kHz mono, lisible en entier même si l'app est tuée pendant l'écriture.
 nonisolated final class AudioFileWriter {
     static var settings: [String: Any] {
-        [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
-         AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+        ]
     }
 
     private let file: AVAudioFile
@@ -130,7 +132,7 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
             if converter?.inputFormat != input.format {
                 try drain(into: writer)
                 converter = AVAudioConverter(from: input.format, to: writer.format)
-                converter?.downmix = true   // sinon seul le canal 1 est gardé : un micro sur l'entrée 2 donnerait un fichier muet
+                converter?.downmix = true  // sinon seul le canal 1 est gardé : un micro sur l'entrée 2 donnerait un fichier muet
             }
             try convert(input, into: writer)
         } catch {
@@ -191,11 +193,12 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     }
 
     private func run(_ microphoneID: String?, _ url: URL) throws {
-        device = if let microphoneID {
-            Recorder.discovery.devices.first { $0.uniqueID == microphoneID }
-        } else {
-            AVCaptureDevice.default(for: .audio)
-        }
+        device =
+            if let microphoneID {
+                Recorder.discovery.devices.first { $0.uniqueID == microphoneID }
+            } else {
+                AVCaptureDevice.default(for: .audio)
+            }
         guard let device, let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
             throw RecorderError.microphoneMissing
         }
@@ -216,9 +219,9 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     /// Copie l'échantillon dans un tampon à son propre format ; la conversion vient ensuite.
     private static func buffer(_ sample: CMSampleBuffer) throws -> AVAudioPCMBuffer {
         guard let description = sample.formatDescription,
-              let format = AVAudioFormat(formatDescription: description),
-              format.streamDescription.pointee.mFormatID == kAudioFormatLinearPCM,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sample.numSamples))
+            let format = AVAudioFormat(formatDescription: description),
+            format.streamDescription.pointee.mFormatID == kAudioFormatLinearPCM,
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sample.numSamples))
         else { throw RecorderError.cannotWrite }
         buffer.frameLength = buffer.frameCapacity
         try sample.copyPCMData(fromRange: 0..<sample.numSamples, into: buffer.mutableAudioBufferList)
@@ -284,7 +287,7 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         observers = []
         if let capture {
             await capture.close()
-            guard self.capture === capture else { return }   // un autre appel a déjà terminé
+            guard self.capture === capture else { return }  // un autre appel a déjà terminé
             elapsed = capture.state.duration
         }
         capture = nil
@@ -296,7 +299,8 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     }
 
     private func begin(_ url: URL, _ microphoneID: String?) async throws {
-        let allowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let allowed =
+            AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
             ? true : await AVCaptureDevice.requestAccess(for: .audio)
         guard allowed else { throw RecorderError.microphoneDenied }
         guard phase == .starting else { throw CancellationError() }
@@ -305,8 +309,9 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         self.capture = capture
         elapsed = 0
         silence = SilenceDetector()
-        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
-                                                         reason: "Enregistrement d'un cours")
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled],
+            reason: "Enregistrement d'un cours")
         try await capture.start(microphoneID: microphoneID, writingTo: url)
         guard phase == .starting, let device = capture.device else { throw CancellationError() }
         observe(capture.session, device.uniqueID)
@@ -353,9 +358,9 @@ nonisolated final class Capture: NSObject, AVCaptureAudioDataOutputSampleBufferD
 
     private func interrupt(_ reason: String) {
         guard phase == .recording, let capture else { return }
-        phase = .stopping   // une seule interruption
+        phase = .stopping  // une seule interruption
         Task {
-            guard self.capture === capture else { return }   // déjà arrêté, peut-être relancé depuis
+            guard self.capture === capture else { return }  // déjà arrêté, peut-être relancé depuis
             await stop()
             Self.alertUser()
             onInterruption?(reason)

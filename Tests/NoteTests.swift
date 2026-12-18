@@ -1,19 +1,20 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import StudyResume
 
 @Suite struct NoteTests {
     let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 9))!
     let raw = """
-    ## Résumé
-    ### Thème
-    Texte.
-    ## Concepts clés
-    - **Index** : accélère la lecture
-      - détail
-    ## Questions ouvertes
-    - Aucune
-    """
+        ## Résumé
+        ### Thème
+        Texte.
+        ## Concepts clés
+        - **Index** : accélère la lecture
+          - détail
+        ## Questions ouvertes
+        - Aucune
+        """
 
     @Test func litLesTroisSections() {
         let s = PartSections(parsing: raw)
@@ -31,19 +32,28 @@ import Foundation
         #expect(PartSections(parsing: "# RESUME\nA\n### Concepts clés (terme : définition)\n* **B** : c").concepts == ["- **B** : c"])
     }
     @Test func assembleDansLOrdreSansDoublon() {
-        let note = Note.build(subject: "BDD", title: "Index", date: date, parts: [
-            .summary(raw),
-            .unsummarized("texte brut"),
-            .summary("## Résumé\nFin.\n## Concepts clés\n- **index** : doublon\n- **Clé** : unique"),
-        ], transcript: "Bonjour. Ça tombe à l'examen. Fin.")
-        #expect(note.hasPrefix("---\ntype: note\nstatut: actif\ntags: []\ncree: \"2026-12-17\"\nmaj: \"2026-12-17\"\nsource: ia\n---\n\n# Index\n\n## Matière\n\nBDD\n\n## Date\n\n2026-12-17\n\n## Résumé\n\n"))
-        let order = ["Texte.", "### Partie non résumée", "texte brut", "Fin.", "## Signalé pour l'examen", "Ça tombe à l'examen.", "## Concepts clés", "**Index**", "**Clé**", "## Questions ouvertes"]
+        let note = Note.build(
+            subject: "BDD", title: "Index", date: date,
+            parts: [
+                .summary(raw),
+                .unsummarized("texte brut"),
+                .summary("## Résumé\nFin.\n## Concepts clés\n- **index** : doublon\n- **Clé** : unique"),
+            ], transcript: "Bonjour. Ça tombe à l'examen. Fin.")
+        #expect(
+            note.hasPrefix(
+                "---\ntype: note\nstatut: actif\ntags: []\ncree: \"2026-12-17\"\nmaj: \"2026-12-17\"\nsource: ia\n---\n\n# Index\n\n## Matière\n\nBDD\n\n## Date\n\n2026-12-17\n\n## Résumé\n\n"
+            ))
+        let order = [
+            "Texte.", "### Partie non résumée", "texte brut", "Fin.", "## Signalé pour l'examen", "Ça tombe à l'examen.", "## Concepts clés", "**Index**",
+            "**Clé**", "## Questions ouvertes",
+        ]
         let positions = order.compactMap { note.range(of: $0)?.lowerBound }
         #expect(positions.count == order.count && positions == positions.sorted())
         #expect(!note.contains("doublon"))
     }
     @Test func examen() {
-        #expect(Note.examMentions(in: "Un index. Retenez ce point. La dépendance partielle. À retenir : la clé.") == ["Retenez ce point.", "À retenir : la clé."])
+        #expect(
+            Note.examMentions(in: "Un index. Retenez ce point. La dépendance partielle. À retenir : la clé.") == ["Retenez ce point.", "À retenir : la clé."])
         #expect(!Note.build(subject: "", title: "", date: date, parts: [], transcript: "Rien.").contains("Signalé"))
     }
     @Test func changerLeTitreGardeLeReste() {

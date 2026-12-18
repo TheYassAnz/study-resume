@@ -19,13 +19,14 @@ extension ServiceID {
     }
 
     nonisolated var defaultConfig: ServiceConfig {
-        let url: String = switch self {
-        case .ollama: "http://localhost:11434/v1"
-        case .lmStudio: "http://localhost:1234/v1"
-        case .nim: "https://integrate.api.nvidia.com/v1"
-        case .openAI: "https://api.openai.com/v1"
-        default: ""
-        }
+        let url: String =
+            switch self {
+            case .ollama: "http://localhost:11434/v1"
+            case .lmStudio: "http://localhost:1234/v1"
+            case .nim: "https://integrate.api.nvidia.com/v1"
+            case .openAI: "https://api.openai.com/v1"
+            default: ""
+            }
         return ServiceConfig(baseURL: url, model: "")
     }
 }
@@ -35,8 +36,8 @@ nonisolated enum ServiceAddress {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
         guard let url = URL(string: s), let scheme = url.scheme?.lowercased(), let host = url.host(),
-              url.user() == nil, url.password() == nil,
-              scheme == "https" || (scheme == "http" && isThisMacOrLAN(host))
+            url.user() == nil, url.password() == nil,
+            scheme == "https" || (scheme == "http" && isThisMacOrLAN(host))
         else { throw EngineError.invalidAddress }
         return url
     }
@@ -55,7 +56,9 @@ nonisolated enum ServiceAddress {
                 && !h.hasPrefix(".")
         }
         let groups = h.split(separator: ".", omittingEmptySubsequences: false)
-        guard groups.count == 4, groups.allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) else { return false }
+        guard groups.count == 4, groups.allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) else {
+            return false
+        }
         let p = groups.compactMap { UInt8($0) }
         guard p.count == 4 else { return false }
         return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168)
@@ -86,17 +89,22 @@ nonisolated struct ServiceDraft: Equatable, Sendable {
         self.defaults = defaults
         var seen = Set(ServiceID.builtIns)
         // Un doublon ou un identifiant intégré dans les données stockées ferait planter le dictionnaire : on garde le premier.
-        let customs = (defaults.data(forKey: "customServices")
+        let customs =
+            (defaults.data(forKey: "customServices")
             .flatMap { try? JSONDecoder().decode([CustomService].self, from: $0) } ?? [])
             .filter { seen.insert($0.id).inserted }
         self.customs = customs
         let known = ServiceID.builtIns + customs.map(\.id)
         let saved = defaults.string(forKey: "selected").map(ServiceID.init(rawValue:))
         selected = saved.flatMap { known.contains($0) ? $0 : nil } ?? .apple
-        configs = Dictionary(uniqueKeysWithValues: known.map { id in
-            (id, defaults.data(forKey: "config." + id.rawValue)
-                .flatMap { try? JSONDecoder().decode(ServiceConfig.self, from: $0) } ?? id.defaultConfig)
-        })
+        configs = Dictionary(
+            uniqueKeysWithValues: known.map { id in
+                (
+                    id,
+                    defaults.data(forKey: "config." + id.rawValue)
+                        .flatMap { try? JSONDecoder().decode(ServiceConfig.self, from: $0) } ?? id.defaultConfig
+                )
+            })
     }
 
     var ids: [ServiceID] { ServiceID.builtIns + customs.map(\.id) }
@@ -118,7 +126,10 @@ nonisolated struct ServiceDraft: Equatable, Sendable {
         let taken = Set(ids.map { label(of: $0).lowercased() })
         var name = base
         var n = 2
-        while taken.contains(name.lowercased()) { name = "\(base) \(n)"; n += 1 }
+        while taken.contains(name.lowercased()) {
+            name = "\(base) \(n)"
+            n += 1
+        }
         return ServiceDraft(name: name, address: template.defaultConfig.baseURL, model: "", key: "")
     }
 
@@ -145,8 +156,7 @@ nonisolated struct ServiceDraft: Equatable, Sendable {
         self[target] = ServiceConfig(baseURL: url.absoluteString, model: draft.model.trimmingCharacters(in: .whitespacesAndNewlines))
         if !target.isBuiltIn {
             let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let i = customs.firstIndex(where: { $0.id == target }) { customs[i].name = name }
-            else { customs.append(CustomService(id: target, name: name)) }
+            if let i = customs.firstIndex(where: { $0.id == target }) { customs[i].name = name } else { customs.append(CustomService(id: target, name: name)) }
             defaults.set(try? JSONEncoder().encode(customs), forKey: "customServices")
         }
         return target
@@ -216,10 +226,15 @@ nonisolated struct Keychain: Sendable {
 
 /// Ce que l'écran Préparer dit du service choisi, et si l'enregistrement peut démarrer.
 nonisolated enum ServiceReadiness: Equatable {
-    case staysOnMac, sendsTo(String), incomplete(String)
+    case staysOnMac
+    case sendsTo(String)
+    case incomplete(String)
 
     init(_ id: ServiceID, _ config: ServiceConfig) {
-        guard id != .apple else { self = .staysOnMac; return }
+        guard id != .apple else {
+            self = .staysOnMac
+            return
+        }
         guard let url = try? ServiceAddress.validate(config.baseURL) else {
             self = .incomplete("Ce service n'a pas d'adresse valide. Corrige-la dans les réglages.")
             return

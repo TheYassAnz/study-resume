@@ -34,8 +34,6 @@ nonisolated struct Session: Codable, Identifiable, Equatable, Sendable {
 nonisolated struct SessionStore: Sendable {
     let root: URL
 
-    init(root: URL) { self.root = root }
-
     static var defaultRoot: URL {
         URL.applicationSupportDirectory.appending(path: "StudyResume")
     }
@@ -43,8 +41,9 @@ nonisolated struct SessionStore: Sendable {
     func create(subject: String, title: String, serviceID: ServiceID) throws -> Session {
         // Date arrondie à la seconde : le JSON ISO 8601 ne garde pas les fractions.
         let date = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let s = Session(id: UUID(), subject: subject, title: title, date: date,
-                        serviceID: serviceID, parts: [], exported: false)
+        let s = Session(
+            id: UUID(), subject: subject, title: title, date: date,
+            serviceID: serviceID, parts: [], exported: false)
         try save(s)
         return s
     }
@@ -63,7 +62,8 @@ nonisolated struct SessionStore: Sendable {
         var result: [Session] = []
         for dir in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             guard let data = try? Data(contentsOf: dir.appending(path: "session.json")),
-                  let s = try? decoder.decode(Session.self, from: data) else { continue }
+                let s = try? decoder.decode(Session.self, from: data)
+            else { continue }
             if s.exported { try? FileManager.default.removeItem(at: dir) } else { result.append(s) }
         }
         return result.sorted { $0.date > $1.date }
